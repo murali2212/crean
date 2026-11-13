@@ -1,0 +1,419 @@
+# Evify (working name) — MVP Plan
+
+Approved 2026-11-13. Companion document: `PRODUCTION_PLAN.md`. Sections marked SHARED and COMPETITION appear in both.
+
+## Context
+
+You gave me the Evify strategy document and asked for two build plans: full production with security, and an MVP. You then corrected the product shape. This revision rebuilds both plans around that correction.
+
+**The product, in your words, restated:** a Windows desktop app. Install it and everything sets itself up. A new drive appears in File Explorer next to C:. Drop files on it and they live in the cloud, not on your disk. Click Blender or DaVinci Resolve in the app and it opens in its own window, running on a cloud GPU, with that same drive already attached. No website, no IP addresses, no ports, no second streaming app.
+
+| Decision | Answer |
+|---|---|
+| Builder | Solo + AI agents |
+| Form | Windows desktop app. Web is only a download page |
+| MVP apps | Blender **and DaVinci Resolve** |
+| First market | India |
+| Location | New folder `A:\evify` |
+| Name | Working name. Brand must be swappable in one place |
+
+Nothing for Evify exists in the workspace today (searched). Clean start.
+
+---
+
+## Coverage check: everything you listed
+
+| Your point | Status | Where |
+|---|---|---|
+| Desktop app, sets itself up on install | **Changed** (was web-first) | S1, B4 |
+| New drive letter in Explorer = cloud storage | **Added** | S2 |
+| Dropped files leave local disk, free up space | **Added** ("Offload", delete only after verified upload) | S2 |
+| Stream inside our app, no separate app, no manual ports | **Changed** (stream client is bundled and driven by the app) | S4, S5 |
+| App opens in its own window, launcher can close | **Added** | S4 |
+| Mode 1: use drive files without loading your PC | **Added, with a correction** | S3, Correction 1 |
+| Mode 2: Blender, Unreal, Resolve run in the cloud | Included. Blender + Resolve in MVP, Unreal in P3 | S3, B2 |
+| Games later | **Added** to roadmap P6, with licensing note | A5 |
+| Multi-cloud adapter, India primary, fallback | **Added** (provider adapter + latency-gated routing) | S6, Correction 4 |
+| Windows Server nodes with virtual display driver | **Added** | S5 |
+| File sync to Cloudflare R2, zero egress | **Added, improved** (live drive, not zip-on-close) | S2, Correction 3 |
+| Prepaid wallet, 60-second balance check, auto-kill, save first | Was included. Now explicit, plus a dead-man switch | S7 |
+| Auto-save and shut down after 20 minutes idle | Was included (15 min). Now 20 min, export-aware | S7 |
+| Dynamic port and firewall layer | **Added** (connection broker) | S5 |
+| GPU pass-through node verification filter | **Added** (node health gate) | S6 |
+| Drag files in, they appear as a drive inside the cloud machine | **Added** (same drive mounts on both sides) | S2 |
+| 4-step path from click to 60 FPS stream | **Added** | S4 |
+| DaVinci Resolve in the MVP | **Added** | B2, B5, B6 |
+| Apps section: double-click a built-in app to run it in the cloud | **Added** (round 3) | S3, S4 |
+| Credits required before a cloud app starts | **Added** (round 3, launch gate) | S4, S7 |
+| Apps on the user's own PC keep using their own CPU and GPU | **Confirmed** (round 3) | S3 |
+| Users install their own apps on the cloud later | **Added** to roadmap P3 | A5 |
+| Internet speed shown in the corner | **Added** (round 3) | S4, B5 |
+| Research the competitors and find how to beat them | **Added** (round 4, checked against live sources) | COMPETITION section |
+
+## Seven corrections you need to know before approving
+
+1. **Agreed rule (your round-3 answer): where an app is started decides whose hardware it uses.** An app installed on the user's own PC and started from Windows uses their own CPU and GPU, as normal. An app started from the **Apps section** of our app runs in the cloud and uses none of their hardware. The cloud drive is visible to both. Today the Apps section holds our built-in apps. Installing your own apps on the cloud comes in a later update (P3). Optional extra in P2: cloud-made proxy files so a local Resolve edits heavy footage smoothly.
+2. **Parsec does not fit.** It is a separate app with its own account and a per-seat commercial licence, which is exactly what you said you do not want. The plan bundles an open-source stream pair instead (Sunshine on the cloud node, Moonlight client shipped inside our installer). The user never sees either name.
+3. **Zip-and-upload when the session closes is risky and slow.** A crash loses the whole session, and a 60 GB project must fully download before the next launch. The plan uses a live drive that writes changes back within seconds and reads files on demand.
+4. **Fallback to Iceland or Europe will not work for live sessions from India.** Latency goes past 150 ms and the app feels broken. Out-of-India capacity is used for renders and exports only. Live sessions fall back to another India-region provider or the user sees an honest queue.
+5. **RunPod-style container clouds cannot run Windows apps** such as Resolve. They can serve headless Blender renders later.
+6. **I have not verified that E2E Networks offers Windows GPU machines through an API.** Their TIR product is, to my knowledge, a Linux AI platform. This is the first thing week 1 tests, with AWS Mumbai as the known-working fallback.
+7. **"No lag" depends on the user's internet.** A stable 15–20 Mbps connection and an India-region node are required. The app runs a connection test at install and before each launch, says so plainly when the line is not good enough, and **shows live internet speed and ping in the corner** of the launcher and of every cloud app window.
+
+---
+
+# SHARED — product shape (both plans build on this)
+
+## S1. What the user installs
+
+One signed installer. It installs the app, the drive driver, and the stream client, signs the user in, tops up a wallet by UPI, and mounts the drive. The app lives in the system tray and auto-updates.
+
+## S2. The cloud drive
+
+| Behaviour | How |
+|---|---|
+| Real drive letter in Explorer | User-mode file system driver (WinFsp) with rclone mounting the user's storage. First free letter is chosen, user can change it (D: is often taken) |
+| Files live in the cloud | Cloudflare R2, one isolated prefix per user. Zero egress fees, which is what makes multi-cloud affordable |
+| Does not fill the local disk | Local cache with a size cap. Uploaded files are evicted automatically |
+| "Offload" (free up my disk) | Drop zone in the app and a right-click menu item: upload, verify checksum, then move the local copy to the Recycle Bin. Never delete before verification |
+| Same drive inside the cloud machine | The node mounts the same prefix at the same letter, cached on fast local NVMe. Paths match on both sides |
+| Works across providers | Any node in any cloud mounts the same storage. Nothing to migrate |
+
+`shortcut: no version history or soft-delete in the MVP drive, add in P2 before teams.`
+
+## S3. Two modes
+
+| Mode | What happens | Whose hardware | Phase |
+|---|---|---|---|
+| **Local app + cloud drive** | The user's own installed app, started from Windows, reads and writes the cloud drive | The user's PC | MVP |
+| **Cloud app** | Double-click Blender or Resolve in the **Apps section**. It runs on a cloud GPU and appears in its own window. Needs credits | Cloud | MVP |
+| **Open in cloud from the drive** | Right-click a `.blend` or media file on the drive → "Open in cloud" → same as above with the file loaded | Cloud | MVP |
+| **Your own apps on the cloud** | Install any app onto a personal cloud app disk that follows you between nodes | Cloud | P3 |
+| **Hybrid proxies** | Local app edits cloud-made proxies. Heavy exports run as cloud jobs | Both | P2 |
+
+The Apps section shows built-in apps as tiles with the hourly price on each tile.
+
+## S4. Click to pixels: the 4-step launch
+
+```text
+0. CREDITS    Launch gate: wallet must cover a minimum session (about 15 minutes at that
+              app's rate). If not, the tile opens the UPI top-up instead of the app
+1. CLICK      User double-clicks an app tile in the Apps section (or a file on the drive)
+2. BROKER     Control plane picks the cheapest healthy India node of the right GPU class,
+              or takes a warm one. Node passes the health gate or is replaced
+3. PREPARE    Node agent mounts the drive, restores the user's app settings,
+              starts the app full-screen on a virtual display
+4. STREAM     Desktop app receives address + one-time credentials, opens the stream window
+```
+
+Window behaviour:
+- The stream opens in **its own window**, titled and iconed as the app ("Blender"). The launcher drops to the tray and can be closed.
+- The cloud machine shows only the app. No Windows desktop, taskbar, or Start menu (kiosk shell).
+- Resizing the window changes the cloud display resolution.
+- **Corner indicator** on the launcher and on every cloud app window: internet speed (Mbps), ping to the node (ms), a green / amber / red quality dot, and wallet time left. It can be collapsed to just the dot. `shortcut: a small always-on-top pill drawn by our app over the stock stream client, move it inside the client when we fork it in P2.`
+- Closing the window asks: **Save and stop** or **Keep running** (billing continues, shown clearly). If the app or internet dies, the session waits 5 minutes for reconnect, then saves and stops.
+
+## S5. Streaming and connection (fully automatic)
+
+| Piece | Choice |
+|---|---|
+| Host on node | Sunshine with NVIDIA hardware encoding |
+| Client in app | Moonlight, bundled and launched by our app with our window title. `shortcut: bundled stock client, fork it in P2 for pen pressure, drop-onto-window, and branding` |
+| Headless display | Virtual display driver baked into the node image |
+| Pairing | Done by the node agent and the app through our API. One-time credentials per session. The user never types a PIN |
+| Ports and firewall (**connection broker**) | Control plane opens the node's stream ports only to the user's current IP, for the session only. The app gets address and ports from the API |
+| Restrictive networks | Relay fallback in P2 |
+
+## S6. Multi-cloud adapter and node health gate
+
+One small interface, one file per provider: `capacity()`, `price()`, `create_node()`, `status()`, `stop_node()`, `destroy_node()`.
+
+Routing rule: among providers whose region is within the latency budget of the user (about 40 ms), pick the cheapest with capacity. If none, queue and say so.
+
+**Provider trust tiers.** Marketplace clouds resell machines owned by third parties who can technically read a VM's disk. They are used for renders of non-sensitive work only. Live sessions with customer files run on vetted providers.
+
+**Node health gate** (your "pass-through verification filter"). Before a user is ever connected, the agent proves: the GPU model and VRAM match what was ordered, hardware encoding works, the virtual display is up, driver version is right, disk and network meet a floor. A failing node is destroyed and replaced, and the provider's score drops.
+
+## S7. Wallet, auto-kill, idle
+
+| Rule | Detail |
+|---|---|
+| Prepaid only | UPI top-up through hosted checkout |
+| Launch gate | No cloud app starts without credits for a minimum session. Checked by the control plane, not the app |
+| Metering | Every 60 seconds, from the control plane's own record of node lifetime. Never from data the node reports |
+| Warnings | In-app at 15 and 5 minutes of balance left |
+| Zero balance | Trigger app save → flush drive → stop node. Files are safe before the machine goes |
+| Idle 20 minutes | No input **and** GPU not busy (so exports and renders are never killed) → save, flush, stop |
+| Dead-man switch | Each node holds a short lease it must renew. If the control plane is unreachable, the node saves and shuts itself down. No runaway bills |
+
+---
+
+## The core idea: three engines, everything else is UI
+
+| Engine | What it does | Features it produces |
+|---|---|---|
+| **Resolver** | Turns "open this" into an exact environment (app, version, add-ons, GPU class, settings) | One-click open, open-from-drive, render parity, marketplace compatibility |
+| **Drive / graph store** | Cloud drive now, content-addressed storage with a dependency graph later | The drive, versions, dedup, missing-asset detection, render preflight, A/B compare |
+| **Broker** | Matches a workload to the cheapest adequate healthy capacity and meters it | Multi-cloud, cost estimates, hard caps, auto-kill, idle shutdown, spot renders |
+
+## What I added beyond your documents
+
+| # | Addition | Why |
+|---|---|---|
+| 1 | Offload with verified delete | Freeing disk space without ever risking the only copy |
+| 2 | Dead-man lease on every node | Auto-kill still works when our own backend is down |
+| 3 | Provider trust tiers | Cheap marketplace GPUs are not safe for customer footage |
+| 4 | Latency-gated routing | Cheapest is useless if it is 150 ms away |
+| 5 | Kiosk shell + own window | Feels like a local app, and removes most of the Windows attack surface |
+| 6 | Settings and project-library persistence | Blender preferences and the Resolve project database follow the user to any node |
+| 7 | Connection test with honest result | Sets expectations before money is spent |
+| 8 | Project manifest + lockfile (P2) | Makes one-click open deterministic and gives render parity |
+| 9 | Render preflight (P2) | Catches missing files before the user pays |
+| 10 | Licensing track | NVIDIA, Windows, Blackmagic, Adobe, game publishers. These block launches, not code |
+| 11 | TPN readiness (Enterprise) | The content security assessment film and TV studios require |
+| 12 | Agent-native API / MCP server (P5) | AI agents can open projects and submit renders |
+| 13 | One-click export, no lock-in | Lowers the fear of committing work to a new platform |
+| 14 | Brand-neutral code | Brand in one config value. No "evify" in package names, schemas, buckets, or domains |
+
+---
+
+# COMPETITION — how this gets to the top (round 4)
+
+I checked the competitors you listed against live sources (links at the end). Prices from third-party pages are marked as such.
+
+## What the research found
+
+| Finding | Why it matters |
+|---|---|
+| **Nobody combines a local cloud drive + cloud apps + rupee wallet.** Render farms only render. Cloud PCs only give a desktop. Storage tools have no GPU | The gap is real and it is the product you described |
+| **Shadow PC**: no India availability or rupee pricing found. Subscription with hour caps | The best-known cloud PC is absent from your market |
+| **Vagon**: per-minute billing, but a separate storage fee and USD 1.5 per extra 10 GB of data transfer. India rate not published in what I could read | Users pay for storage and egress. R2 lets us charge for neither |
+| **JioPC** (Reliance): about ₹600–1,000 a month, Ubuntu, 4–8 vCPU, browser-streamed, no GPU specs disclosed | Huge distribution, but an office PC, not a creative one. The biggest long-term threat if it adds GPUs |
+| **GeForce NOW India**: ₹999 a month | Games only. Sets the price Indians expect for cloud GPU |
+| **Space** (spacefs.com): USD 2.4M pre-seed led by a16z Speedrun. Streams files as a local drive. macOS and Linux today, **Windows "coming soon"**. No compute | Closest rival to the drive. Not on Windows yet, and has no GPUs |
+| **LucidLink**: roughly USD 7–32 per member per month (third-party figures) | Priced for studios, not Indian freelancers |
+| **GarageFarm**: GPU about USD 0.004 per OB-hour, USD 25 trial credits (third-party figures) | Units nobody understands. Upload-and-wait workflow |
+| **Indian raw GPU**: IndieGPU from ₹12/hr (RTX 4070), AIC Cloud about ₹27.74/hr (RTX 3090), UPI and per-minute billing (vendor claims) | Cheap local supply exists. These are suppliers, and they set the price users will compare us with |
+| **E2E Networks**: Windows plans exist for CPU. I found no Windows + GPU plan or API confirmation | Correction 6 stands. Week 1 must test it, with AIC Cloud, IndieGPU and AWS Mumbai as alternatives |
+| **Blackmagic** now rents Resolve Studio monthly (about USD 30, reported) through a Blackmagic Cloud account, no dongle | A user's own Studio licence can follow them onto a disposable cloud node. Unblocks 8K later |
+
+## One disagreement with the research you pasted
+
+It says: do not lead with remote desktop, lead with a render farm. I recommend keeping your direction, for three reasons:
+
+1. A render farm puts you in a price fight with GarageFarm and RebusFarm, who own their hardware and have fifteen years of pipeline support. That is the hardest place to start.
+2. The idle-GPU cost it warns about comes from subscription desktops that stay on. Your design has no node without a paid session, a 20-minute idle stop, and a dead-man switch.
+3. Video editors and students with weak laptops are a far larger Indian market than people who buy render-farm credits.
+
+The warning about support burden is fair. The answer is the kiosk design: users get an app, not a Windows desktop to break.
+
+Rendering still arrives early, as the first item in P2, but as a button ("Render in cloud") on files already in the drive, not as a separate farm product.
+
+## Positioning: a category of one
+
+**Not** a cloud PC, a render farm, or cloud storage. **"The upgrade for your laptop": more disk and a powerful GPU, installed in three minutes, paid by the minute in rupees.**
+
+## How to beat each group
+
+| Group | Their weakness | Our move |
+|---|---|---|
+| Render farms (GarageFarm, RebusFarm, Fox, Ranch, RenderStreet, Convergence, Super Renders) | Upload first, wait, cryptic units, USD/EUR, cannot edit | Files are already on the drive, so there is **no upload step**. Price shown as rupees per hour and an estimate per job. Edit and render in one place |
+| SheepIt and other free options | Unpredictable queue, must donate PC time | Do not fight free. Free trial minutes, then win on deadlines. Student pricing |
+| Raw GPU (RunPod, Vast.ai, Lambda, CoreWeave, IndieGPU, AIC, hyperscalers) | Linux containers, Docker, SSH, no Windows apps | They are our **suppliers** through the adapter. We sell the finished experience. Keep our price within about 1.5–2× raw so the convenience is an easy choice |
+| Cloud PCs (Shadow, Vagon, Paperspace, airgpu, AVD, WorkSpaces, JioPC) | A whole Windows desktop to manage, file transfer pain, subscriptions, storage and egress fees, few India regions | An **app, not a desktop**. The same drive on both sides. India nodes, UPI, per-minute prepaid, no storage-transfer fees |
+| Storage (Space, LucidLink, Dropbox, Drive, OneDrive, Blackmagic Cloud, Frame.io) | No compute. Space is not on Windows yet | The drive is the free front door, the GPU is the business. Do not try to out-engineer their file systems. Win on "drive + GPU in one click" |
+
+## Five advantages to build that are hard to copy
+
+1. **Same drive on both sides.** Every rival has an upload or file-transfer step. We have none.
+2. **App, not desktop.** Launch from a tile or a file. Nothing to administer.
+3. **India-native money.** UPI, small credit packs (₹99 / ₹299 / ₹999), price per hour on every tile, live meter, hard stop, no card, no subscription.
+4. **Multi-cloud cost floor.** The broker always buys the cheapest healthy Indian GPU. Farms with owned hardware and cloud PCs tied to one cloud cannot follow.
+5. **Drive gravity.** Once footage, projects, and app settings live on the drive, leaving means moving terabytes.
+
+## Order of attack
+
+| Step | Take from | With |
+|---|---|---|
+| 1 (MVP) | Cloud PCs, weak-laptop users | Drive + Resolve + Blender, rupee wallet |
+| 2 (P2) | Render farms | "Render in cloud" on drive files, preflight, cheapest-region batch |
+| 3 (P3) | LucidLink, Frame.io for small Indian studios | Shared team drive, review links |
+| 4 (P3–P5) | Everyone | Your own apps, Unreal, marketplace, AI |
+
+## Go-to-market for India
+
+- Indian Blender and Resolve tutorial YouTubers: affiliate credits, "edit 4K on a ₹30,000 laptop" demos.
+- Design, animation, and film colleges: institute credit packs.
+- Freelance editors (wedding, YouTube, reels): the largest group with heavy footage and weak machines.
+- Free trial minutes on install, tied to a verified phone number to limit abuse.
+
+## Watch list and triggers
+
+| If this happens | Respond with |
+|---|---|
+| JioPC adds GPU plans | Lean harder on creative workflow, drive, and app persistence. Do not compete on monthly price |
+| Space ships Windows, or adds compute | Explore partnership (their drive, our GPUs) before competing |
+| Vagon opens an India region with UPI | Compete on no storage/transfer fees and app-not-desktop |
+| A render farm launches a rupee product | Our no-upload render button is the answer |
+
+## Do not
+
+- Start a price war on render units.
+- Build a better file system than Space or LucidLink.
+- Sell unlimited-hours subscriptions (Shadow's hour caps show where that ends).
+
+---
+
+# PART B — MVP plan
+
+## B1. What the MVP proves
+
+**An editor or 3D artist in India installs one app, sees a cloud drive, drops footage on it, clicks DaVinci Resolve or Blender, and works smoothly on a weak laptop, with a wallet that can never go negative.**
+
+## B2. Scope
+
+| In | Out (phase) |
+|---|---|
+| Windows desktop app: installer, login, tray, auto-update | macOS client (P3) |
+| Cloud drive with drive letter, cache cap, Offload | Versions, soft-delete (P2) |
+| Apps section with built-in cloud apps: **Blender** and **DaVinci Resolve (free edition)** on Windows nodes | Unreal (P3), install-your-own-apps (P3), Resolve Studio licences (P2 spike), games (P6) |
+| Credit launch gate: no credits, no cloud app | — |
+| Rupee price per hour on every app tile, small credit packs, free trial minutes tied to a verified phone number | Student and institute plans (P2) |
+| Corner indicator: internet speed, ping, quality dot, wallet time left | Indicator inside the stream client itself (P2) |
+| Open from drive (double-click / right-click) | Hybrid proxies for local apps (P2) |
+| Own-window streaming, kiosk shell, auto pairing, connection broker | Own client fork, pen pressure, drop onto stream window, relay (P2) |
+| Settings persistence: Blender preferences, Resolve project library | Project manifest and lockfile (P2) |
+| Provider adapter with 2 India-region providers, latency-gated | Third provider, bring-your-own-cloud (P2, P5) |
+| Node health gate | Warm pools (P2) |
+| Wallet, UPI, 60 s meter, warnings, save-first auto-kill, 20 min idle, dead-man lease | Team budgets (P3) |
+| Renders and exports run inside the session (idle rule keeps them alive) | Distributed render farm, preflight (P2) |
+| Email + Google login, single user | Teams, sharing, review links (P2–P3) |
+| Connection test | — |
+
+Limits: 100 GB drive per alpha user, 1080p60 stream.
+
+## B3. Week 0–1: remove the risks first
+
+Start on day one (long lead times): provider accounts and **GPU quota in India**, Razorpay business KYC (needs a registered entity and GST details), **code-signing certificate** (without it Windows warns users off the installer), neutral domain and codename.
+
+| Spike | Method | Pass |
+|---|---|---|
+| **Windows GPU node** | Create a Windows GPU machine by API on an India provider. Candidates: E2E Networks (Windows + GPU not confirmed by search), AIC Cloud, IndieGPU, with AWS Mumbai as the known-working control. Check real GPU, hardware encoding, boot time, hourly price | Scripted create-to-ready under 6 min, encoder works |
+| **Stream** | Sunshine + virtual display on that node, bundled Moonlight launched by a script on home broadband and 4G | 1080p60, lag an editor accepts, pairing with no human step |
+| **Drive** | rclone + WinFsp on R2, on a laptop and on the node. Scrub 4K footage in Resolve from the mounted drive | Smooth after first read, 10 GB file uploads and evicts cleanly |
+| **Resolve** | Install on Windows Server, GPU detected, project library saved and restored on a second node. Read Blackmagic's terms | Works, and terms do not forbid hosted use |
+
+If the stream spike fails on Indian last-mile networks, stop and re-plan before building anything else. If Resolve licensing fails, the MVP ships Blender alone and Resolve moves behind a licensing agreement.
+
+## B4. Architecture (MVP)
+
+```text
+Desktop app (Electron) ─ HTTPS ─ FastAPI control API ─ Postgres (Supabase Mumbai, RLS)
+  ├ drive: WinFsp + rclone ──────────────► Cloudflare R2 (user prefix)
+  └ stream client (Moonlight) ◄─ encrypted ─ Windows GPU node (provider A or B, India)
+                                             agent · kiosk shell · Sunshine · same drive
+```
+
+```text
+A:\evify\
+  docs\                 PRODUCTION_PLAN.md · MVP_PLAN.md
+  apps\desktop\         Electron: launcher, tray, drive manager, stream launcher, updater
+  apps\site\            Download page (static)
+  services\control\     FastAPI: API, broker, reconcilers, meter, ledger
+  services\control\providers\   One adapter file per cloud
+  agent\                Node agent (Windows service): health gate, mount, launch, save, lease
+  images\               Scripted node image: drivers, virtual display, Sunshine, apps
+  infra\                OpenTofu
+```
+
+Reuse instead of writing: **WinFsp + rclone** (drive), **Sunshine + Moonlight** (stream), **Supabase Auth + RLS**, **Razorpay hosted checkout**, **Postgres `SKIP LOCKED`** as the queue, **electron-builder + electron-updater** (installer, updates), FastAPI patterns from `COGNITIVE_ENGINE_COLONY/colony/api/routes/`.
+
+## B5. Build sequence (12 weeks)
+
+| Week | Deliverable | Done when |
+|---|---|---|
+| 1 | Four spikes | All gates decided |
+| 2–3 | Control plane: auth, schema with RLS, provider adapter #1, node reconciler, health gate, scripted node image, audit log | API creates a verified node and destroys it. Killing the API mid-create leaves no orphan |
+| 4–5 | Desktop app: signed installer, login, tray, drive mount with temporary credentials, Offload, quota meter, connection test, Apps section, corner speed indicator | Fresh Windows PC: install → drive visible → drop 5 GB → local space freed after verified upload. Corner shows live Mbps and ping |
+| 6–7 | Launch pipeline with Blender: broker → node → mount → kiosk → auto pair → own window. Blender settings persistence. Close-window dialog, reconnect grace | One click to a Blender window. Pull the network cable, reconnect within 5 min, work intact |
+| 8 | DaVinci Resolve: image, project library persistence, cache on NVMe, export to drive, open-from-drive for both apps | Edit 4K footage from the drive, export, file appears on the laptop's drive. Reopen next day on a different node with the project intact |
+| 9 | Wallet: Razorpay UPI, credit launch gate, 60 s meter, warnings, save-first auto-kill, 20 min idle, dead-man lease | Empty wallet: tile opens top-up, no node is created. Balance hits zero: work saved, node gone within 2 min. Control plane down: node saves and stops itself |
+| 10 | Provider adapter #2, latency-gated fallback, firewall follows the user's IP | Provider A disabled → next launch lands on B with the same drive and settings |
+| 11 | Hardening: B6 checklist, dashboards, alerts, canary session, runbooks, restore drill | Every B6 row passes its test |
+| 12 | Closed alpha: 10 users (Indian Blender and video-editing communities, design colleges) | B7 metrics collected |
+
+## B6. Security in the MVP (not cut)
+
+| Control | Test that proves it |
+|---|---|
+| Fresh node per session, never reused | Marker file left by user A is absent for user B |
+| Node-to-node traffic denied, RDP closed | Port scan between nodes and from the internet shows only stream ports to one IP |
+| Storage credentials temporary and scoped to one user | From user A's PC and node, reading user B's prefix is denied |
+| RLS on every table | Automated test: user A's token returns zero rows of user B on every endpoint |
+| One-time stream pairing, encrypted stream | Replayed pairing fails. Packet capture shows no clear video |
+| Non-admin kiosk user | User cannot stop the agent, install a driver, or reach the desktop |
+| Signed installer and updates | Tampered update is rejected |
+| Tokens in Windows Credential Manager | No token in plain files |
+| Meter from control plane + dead-man lease | Killing the agent does not stop billing. Blocking the control plane shuts the node down |
+| Hosted checkout, verified webhooks, idempotent ledger | Forged and replayed webhooks credit nothing |
+| Offload deletes only after checksum match | Interrupted upload leaves the local file untouched |
+| Egress filter, new-account limits | Port 25 fails. New account cannot exceed its node limit |
+| Provider keys only in the control plane | Keys absent from app, node image, and repo (CI secret scan) |
+| Backups with restore drill, DPDP basics, deletion flow | Restore succeeds. Account deletion removes storage and rows |
+
+## B7. Success and kill criteria
+
+| Metric | Target | If missed |
+|---|---|---|
+| Install to drive visible | Under 3 min, no manual step | Fix before alpha widens |
+| Time to pixels (cold) | p50 under 4 min | Warm pool moves to the front of P2 |
+| Stream rating on home broadband | 4 of 5 or better | Own client and relay first in P2 |
+| Completes drop → edit → export in first session | 60% of alpha users | Fix the largest drop-off |
+| Margin per session hour | Positive | Change provider mix or reprice |
+| Tops up again within 30 days | 3 of 10 | Interview all 10 before P2 |
+
+## B8. Cost shape
+
+No node runs unless a user is in a session, and sessions are prepaid. Fixed monthly cost is the database, a small control VM, storage, and the signing certificate. Alpha credits are the main cash outlay. Real figures come from the week-1 spikes.
+
+---
+
+## Assumptions to verify (not checked against live sources)
+
+| Assumption | When |
+|---|---|
+| E2E Networks (or another India provider) offers Windows GPU machines by API | Day 1 |
+| Cloudflare R2 has no egress fee and supports temporary prefix-scoped credentials | Week 1 |
+| Sunshine + a virtual display driver run reliably on Windows Server GPU VMs, and pairing can be fully scripted | Week 1 |
+| Bundling Moonlight and WinFsp is compatible with their licences | Week 1 |
+| Blackmagic's terms allow hosting free Resolve. The free edition is limited to UHD, so 8K needs Studio | Week 1 |
+| Provider bandwidth pricing for the video stream | Week 1 |
+| Razorpay onboarding for a new entity | Day 1 |
+| CERT-In and DPDP obligations | Before alpha, with a lawyer |
+
+## Top risks
+
+| # | Risk | Mitigation |
+|---|---|---|
+| 1 | Indian last-mile networks make streaming feel laggy | Week-1 gate, connection test, India-only live nodes |
+| 2 | No Windows GPU supply by API at Indian providers | Day-1 spike, AWS Mumbai as fallback |
+| 3 | Resolve licensing blocks hosted use | Week-1 read of terms, Blender-only fallback |
+| 4 | Windows node cold start is slow | Scripted image, warm pool in P2, honest progress screen |
+| 5 | Drive too slow for heavy footage | NVMe cache on node, week-1 scrub test |
+| 6 | Runaway provider bills | Prepaid, 60 s meter, dead-man lease, daily reconciliation |
+| 7 | Abuse (mining, fraud) | Prepaid, limits, egress filter, detection |
+| 8 | Solo operations load | Managed services, reconcilers, canary, hard scope table |
+
+## Sources for the competition research
+
+Checked 2026-11-12. Third-party pricing pages may be stale or biased. Confirm on each vendor's own site before quoting.
+
+- GarageFarm: [pricing](https://garagefarm.net/pricing), [GPU farm](https://garagefarm.net/gpu-render-farm), [third-party comparison](https://superrendersfarm.com/article/garagefarm-vs-rebusfarm-vs-super-renders-farm-comparison-2026)
+- Shadow: [offers](https://shadow.tech/shadowpro/offers), [Lite launch](https://clouddosage.com/shadow-pc-lite-launches-with-lower-prices-and-120-monthly-hours/)
+- Vagon: [pricing](https://vagon.io/pricing), [region prices](https://vagon.io/region-prices)
+- JioPC: [TechCrunch](https://techcrunch.com/2026/09/02/indias-richest-man-now-wants-to-turn-aging-computers-into-ai-ready-pcs/), [91mobiles](https://www.91mobiles.com/hub/jiopc-ai-cloud-pc-service-launched-india)
+- Space: [spacefs.com](https://spacefs.com/), [The Next Web](https://thenextweb.com/news/space-ai-native-filesystem-a16z-speedrun-2-4m)
+- LucidLink: [G2 pricing](https://www.g2.com/products/lucidlink/pricing)
+- India GPU supply: [E2E pricing](https://e2enetworks.com/pricing), [AIC Cloud](https://aiccloud.in/cheap-gpu-cloud-india), [IndieGPU](https://www.indiegpu.com/), [Spheron comparison](https://www.spheron.network/blog/gpu-cloud-india-2026/)
+- Blackmagic: [License Manager](https://help.cloud.blackmagicdesign.com/license-manager/), [rental coverage](https://www.redsharknews.com/davinci-resolve-studio-monthly-rental-blackmagic-cloud)
+

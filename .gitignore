@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+.env
+.env.*
+.graphify_python
+graphify-out/cache/
+storage/
+graphify-out/.graphify_chunk_*.json

@@ -1,0 +1,134 @@
+{
+  "A:\\cura-app\\apps\\desktop\\vite.config.ts": {
+    "mtime": 1794511128.7684305,
+    "hash": "8c0d3a728b2226d7442819c636c73bc9"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\api.ts": {
+    "mtime": 1794512791.2089984,
+    "hash": "5fbd64ca581d4c402491742f24f78403"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\App.tsx": {
+    "mtime": 1794513059.2029333,
+    "hash": "b69ebb9df4cdc64ab491276940d06812"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\FileBrowser.tsx": {
+    "mtime": 1794542195.6548376,
+    "hash": "dcd9a4c04c719a1cdf5925974204a493"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\main.tsx": {
+    "mtime": 1794542280.8468795,
+    "hash": "b5be1e022fe9f5be8a83587ae0568eb4"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\Shell.tsx": {
+    "mtime": 1794512875.4169536,
+    "hash": "bde6861ca85a524b5098b83d30c13ad5"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\store.tsx": {
+    "mtime": 1794512791.3487206,
+    "hash": "eda9efe6d5c6dac81c1bfb05df07430f"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\ui.tsx": {
+    "mtime": 1794542247.133113,
+    "hash": "4a26e1198449db38a78774ffb1057fc4"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\pages\\Account.tsx": {
+    "mtime": 1794513059.1532514,
+    "hash": "a210e3b5f20c342b88328e3de27b1923"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\pages\\Home.tsx": {
+    "mtime": 1794512969.75829,
+    "hash": "ca03ea22a86738c4d94d51ad534fa9ae"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\pages\\Projects.tsx": {
+    "mtime": 1794512969.8846633,
+    "hash": "4b42c933f88dc2400f0034173f02b8f5"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\pages\\Renders.tsx": {
+    "mtime": 1794512969.8271835,
+    "hash": "3b4765184521f3ec9ad55ca254b68d32"
+  },
+  "A:\\cura-app\\apps\\desktop\\src\\pages\\Workspace.tsx": {
+    "mtime": 1794542247.1311023,
+    "hash": "ddceccd8dcca964ddd5753a9fc4b8961"
+  },
+  "A:\\cura-app\\services\\control\\control\\app.py": {
+    "mtime": 1794542184.9824395,
+    "hash": "63fb339a52590b1244da9c767bc6a353"
+  },
+  "A:\\cura-app\\services\\control\\control\\catalog.py": {
+    "mtime": 1794512445.6458445,
+    "hash": "7349277dabb2efc67e00f51a52d221a5"
+  },
+  "A:\\cura-app\\services\\control\\control\\core.py": {
+    "mtime": 1794542184.9824395,
+    "hash": "508f8fd41c948066527e9efa980f8382"
+  },
+  "A:\\cura-app\\services\\control\\control\\drive.py": {
+    "mtime": 1794512445.822307,
+    "hash": "560a3da2e88bab5db103d48e5db31f12"
+  },
+  "A:\\cura-app\\services\\control\\control\\schema.sql": {
+    "mtime": 1794542184.9793181,
+    "hash": "8e537f63a4c95815427e26a585657e29"
+  },
+  "A:\\cura-app\\services\\control\\control\\work.py": {
+    "mtime": 1794512445.8659809,
+    "hash": "54d1f75e4ad3797a0516c9d8d2d1ab07"
+  },
+  "A:\\cura-app\\services\\control\\control\\__init__.py": {
+    "mtime": 1794511042.278961,
+    "hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "A:\\cura-app\\services\\control\\control\\providers\\base.py": {
+    "mtime": 1794512484.4140196,
+    "hash": "68b11ecb815ee6e01fbddabe4ba287b9"
+  },
+  "A:\\cura-app\\services\\control\\control\\providers\\mock.py": {
+    "mtime": 1794512484.3522213,
+    "hash": "af03fc4c85200d1d90914e449946e492"
+  },
+  "A:\\cura-app\\services\\control\\control\\providers\\__init__.py": {
+    "mtime": 1794511042.3305938,
+    "hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "A:\\cura-app\\services\\control\\tests\\test_core.py": {
+    "mtime": 1794542184.9824395,
+    "hash": "c4fbfaf6243999a8893058c7086d9417"
+  },
+  "A:\\cura-app\\CLAUDE.md": {
+    "mtime": 1794511042.0891516,
+    "hash": "93318db7ff226e1ecbe51ac61b986636"
+  },
+  "A:\\cura-app\\apps\\desktop\\index.html": {
+    "mtime": 1794513171.3342955,
+    "hash": "a9f3dedf2438e2b54de576305508b799"
+  },
+  "A:\\cura-app\\docs\\MVP_PLAN.md": {
+    "mtime": 1794508310.5365312,
+    "hash": "b2f74318731fc178e86323750af7e8e8"
+  },
+  "A:\\cura-app\\docs\\PRODUCTION_PLAN.md": {
+    "mtime": 1794508310.3476882,
+    "hash": "7048bf658378926e650f9616778cb694"
+  },
+  "A:\\cura-app\\brand\\icon.png": {
+    "mtime": 1794510711.0900114,
+    "hash": "3d6e026b5ded62cf00938a724736e29b"
+  },
+  "A:\\cura-app\\brand\\icon.webp": {
+    "mtime": 1794510710.7852623,
+    "hash": "b5ba8db13be7c4848c8aac8a1b1be878"
+  },
+  "A:\\cura-app\\brand\\wordmark.png": {
+    "mtime": 1794511129.643343,
+    "hash": "7011653bac2589845f10fd064dbf367c"
+  },
+  "A:\\cura-app\\brand\\wordmark.webp": {
+    "mtime": 1794510710.806463,
+    "hash": "abf6500975d29b374b061a94e3438631"
+  },
+  "A:\\cura-app\\services\\control\\storage\\cbb1e913e7da4b95af2348c79eb1bd4b\\Reference\\frame_001.png": {
+    "mtime": 1794542063.5375693,
+    "hash": "aed1f1a56027dd0dc5e381ca0ba012f1"
+  }
+}

@@ -1,0 +1,188 @@
+export const BASE = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8787'
+
+export type CloudApp = {
+  id: string
+  name: string
+  category: string
+  description: string
+  version: string | null
+  requires: string | null
+  rate_paise_per_hour: number | null
+  status: 'available' | 'soon' | 'planned'
+}
+export type Metrics = {
+  simulated: boolean
+  gpu_model: string
+  gpu_util: number
+  vram_used_gb: number
+  vram_total_gb: number
+  cpu_util: number
+  ram_used_gb: number
+  ram_total_gb: number
+}
+export type Session = {
+  id: string
+  app_id: string
+  project_id: string | null
+  state: 'starting' | 'running' | 'stopped' | 'failed'
+  step: 'provisioning' | 'verifying' | 'preparing' | 'ready' | null
+  stop_reason: string | null
+  rate_paise_per_hour: number
+  charged_paise: number
+  created_at: number
+  started_at: number | null
+  ended_at: number | null
+  minutes_left: number
+  metrics: Metrics | null
+}
+export type Project = {
+  id: string
+  name: string
+  app_id: string
+  folder: string
+  created_at: number
+  updated_at: number
+  last_opened_at: number | null
+  size_bytes: number
+  file_count: number
+  thumb: string | null
+}
+export type Render = {
+  id: string
+  project_id: string
+  name: string
+  state: 'queued' | 'preparing' | 'rendering' | 'completed' | 'failed' | 'cancelled'
+  frames_total: number
+  frames_done: number
+  est_paise: number
+  charged_paise: number
+  error: string | null
+  output: string
+  created_at: number
+  started_at: number | null
+  ended_at: number | null
+}
+export type Settings = {
+  spending_limit_paise: number | null
+  low_balance_paise: number | null
+  notify_low_balance: boolean
+  notify_render_done: boolean
+  ws_show_files: boolean
+  ws_show_resources: boolean
+  ws_confirm_exit: boolean
+}
+export type State = {
+  me: {
+    email: string
+    name: string
+    balance_paise: number
+    month_usage_paise: number
+    test_mode: boolean
+    topup_amounts: number[]
+    topup_min: number
+    topup_max: number
+  }
+  apps: CloudApp[]
+  categories: string[]
+  session: Session | null
+  projects: Project[]
+  renders: Render[]
+  render_paise_per_frame: number
+  storage: { used_bytes: number; trash_bytes: number; quota_bytes: number }
+  settings: Settings
+}
+export type Entry = { name: string; path: string; is_dir: boolean; size: number; modified: number }
+export type Activity = { id: number; at: number; project_id: string | null; event: string; detail: Record<string, string | number | null> }
+export type Ledger = { id: number; amount_paise: number; kind: 'trial' | 'topup' | 'usage' | 'render'; ref: string | null; created_at: number }
+export type WalletData = {
+  ledger: Ledger[]
+  sessions: Pick<Session, 'id' | 'app_id' | 'project_id' | 'state' | 'stop_reason' | 'rate_paise_per_hour' | 'charged_paise' | 'started_at' | 'ended_at'>[]
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public body: Record<string, unknown> | null,
+  ) {
+    super(typeof body?.error === 'string' ? body.error : `HTTP ${status}`)
+  }
+}
+
+const MESSAGES: Record<string, string> = {
+  insufficient_credits: 'Not enough credits for this.',
+  spending_limit: 'This would pass your monthly spending limit. Raise it in Settings, under Billing.',
+  no_capacity: 'All cloud machines near you are busy right now. Please try again in a few minutes.',
+  session_active: 'Another cloud app is already running.',
+  app_unavailable: 'This application is not available yet.',
+  project_exists: 'A project with that name already exists.',
+  bad_name: 'That name can\'t be used. Avoid < > : " | ? * \\ and names that start or end with a dot.',
+  exists: 'Something with that name is already there.',
+  quota_exceeded: 'Your cloud drive is full.',
+  project_folder: 'Project folders are renamed and deleted from My Projects.',
+  into_itself: 'A folder can\'t be moved into itself.',
+  not_found: 'That file or folder no longer exists.',
+  render_unsupported: 'Background rendering is available for Blender projects only.',
+  bad_frames: 'The frame range must cover between 1 and 10,000 frames.',
+  not_retryable: 'This job can\'t be retried.',
+}
+
+/** A sentence the user can act on, for any failure. */
+export function explain(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 0) return 'Can\'t reach the server. Check your connection.'
+    return MESSAGES[e.message] ?? 'Something went wrong. Please try again.'
+  }
+  return 'Can\'t reach the server. Check your connection.'
+}
+
+/** GET when `body` is omitted, POST otherwise. */
+export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const r = await fetch(
+    BASE + path,
+    body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+  )
+  const data = await r.json().catch(() => null)
+  if (!r.ok) throw new ApiError(r.status, data)
+  return data
+}
+
+export function upload(path: string, file: File, onProgress: (fraction: number) => void): Promise<Entry & { sha256: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', `${BASE}/drive/file?path=${encodeURIComponent(path)}`)
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
+    xhr.onerror = () => reject(new ApiError(0, null))
+    xhr.onload = () => {
+      let body = null
+      try {
+        body = JSON.parse(xhr.responseText)
+      } catch {
+        /* non-JSON error page */
+      }
+      if (xhr.status < 300) resolve(body)
+      else reject(new ApiError(xhr.status, body))
+    }
+    xhr.send(file)
+  })
+}
+
+export const fileUrl = (path: string, inline = false) => `${BASE}/drive/file?path=${encodeURIComponent(path)}${inline ? '&inline=true' : ''}`
+
+export async function pingMs(): Promise<number> {
+  const t = performance.now()
+  await fetch(BASE + '/health', { cache: 'no-store' })
+  return performance.now() - t
+}
+
+export async function downloadMbps(bytes = 1_000_000): Promise<number> {
+  const t = performance.now()
+  const buf = await (await fetch(`${BASE}/speedtest?bytes=${bytes}`, { cache: 'no-store' })).arrayBuffer()
+  return (buf.byteLength * 8) / ((performance.now() - t) / 1000) / 1e6
+}
+
+declare global {
+  interface Window {
+    /** Present only inside the desktop app (Electron preload). */
+    desktop?: { offload(file: File, sha256: string): Promise<{ ok: boolean; error?: string }> }
+  }
+}
