@@ -8,6 +8,7 @@ Query the graph, do not read the plans: `graphify-out/graph.json` (`/graphify qu
 The plans in `docs/` still say "Evify"; that was the working name.
 
 ## Rules
+- Look: warm light paper with near-black ink and one orange accent (the workspace alone is dark). Fonts: Urbanist for text, JetBrains Mono for numbers and small labels, bundled via @fontsource-variable. Keep it minimal: one main action per screen, no dashboards of tiles.
 - Brand lives only in `brand/brand.json` and `brand/` images. No brand name in package names, env vars, schemas, or buckets.
 - The end user never does a manual step (no website flow, no IPs, no ports, no second app).
 - Money is integer paise. The wallet never goes negative. Billing is metered by the control plane, never by the node.

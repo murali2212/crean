@@ -81,11 +81,17 @@ export function describe(a: Activity, apps: CloudApp[]): string {
 
 // ---- pieces -------------------------------------------------------------------
 
+/** "DaVinci Resolve" -> "DR", "Blender" -> "Bl". */
+const abbr = (name: string) => {
+  const words = name.trim().split(/\s+/)
+  return words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : name[0].toUpperCase() + (name[1] ?? '').toLowerCase()
+}
+
 /** Monogram tile. We do not ship other companies' logos. */
 export function Mono({ name, size = 44, dim }: { name: string; size?: number; dim?: boolean }) {
   return (
-    <span className={`mono${dim ? ' dim' : ''}`} style={{ width: size, height: size, fontSize: size * 0.44, borderRadius: size * 0.27 }} aria-hidden>
-      {name[0]}
+    <span className={`mono${dim ? ' dim' : ''}`} style={{ width: size, height: size, fontSize: size * 0.38, borderRadius: size * 0.3 }} aria-hidden>
+      {abbr(name)}
     </span>
   )
 }
@@ -94,7 +100,7 @@ export function Thumb({ project, app }: { project: Project; app?: CloudApp }) {
   // No picture in the project yet: a quiet hairline pattern, angled per project so cards differ.
   const angle = [...project.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 180
   return (
-    <div className="thumb" style={project.thumb ? undefined : { background: `repeating-linear-gradient(${angle}deg, #1b1b1b 0 1px, transparent 1px 13px), #0d0d0d` }}>
+    <div className="thumb" style={project.thumb ? undefined : { background: `repeating-linear-gradient(${angle}deg, rgb(28 27 26 / 0.07) 0 1px, transparent 1px 13px), #ece7df` }}>
       {project.thumb ? <img src={fileUrl(project.thumb, true)} alt="" loading="lazy" /> : <Mono name={app?.name ?? project.name} size={40} dim />}
     </div>
   )

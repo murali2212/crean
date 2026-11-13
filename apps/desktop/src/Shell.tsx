@@ -1,82 +1,58 @@
-import { Bell, ChevronLeft, ChevronRight, CircleUser, FolderKanban, HardDrive, House, Layers, LayoutGrid, Search, Settings, Wallet } from 'lucide-react'
+import { Bell, Folder, HardDrive, House, Layers, LayoutGrid, Search, Settings, Wallet } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import brand from '../../../brand/brand.json'
 import icon from '../../../brand/icon.png'
-import wordmark from '../../../brand/wordmark.png'
 import { type Activity, api, type Entry } from './api'
 import { useStore } from './store'
-import { ago, bytes, clock, describe, hashPath, Menu, Mono, parentOf, Progress, rupees } from './ui'
+import { ago, clock, describe, hashPath, Mono, parentOf, rupees } from './ui'
 
+// Five places to work, then two quieter ones for money and preferences.
 const NAV = [
   { id: 'home', label: 'Home', icon: House },
-  { id: 'projects', label: 'My Projects', icon: FolderKanban },
-  { id: 'apps', label: 'Applications', icon: LayoutGrid },
-  { id: 'drive', label: 'Cloud Drive', icon: HardDrive },
-  { id: 'renders', label: 'Render Queue', icon: Layers },
-  { id: 'billing', label: 'Credits & Billing', icon: Wallet },
+  { id: 'projects', label: 'Projects', icon: Folder },
+  { id: 'apps', label: 'Apps', icon: LayoutGrid },
+  { id: 'drive', label: 'Drive', icon: HardDrive },
+  { id: 'renders', label: 'Renders', icon: Layers },
+] as const
+const MORE = [
+  { id: 'billing', label: 'Billing', icon: Wallet },
   { id: 'settings', label: 'Settings', icon: Settings },
 ] as const
 
 export function Shell({ children }: { children: ReactNode }) {
   const { s, route, go, live, app, offlineSince, net } = useStore()
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') === 'collapsed' || innerWidth < 1100)
-  const toggle = () => {
-    localStorage.setItem('sidebar', collapsed ? 'open' : 'collapsed')
-    setCollapsed(!collapsed)
-  }
-  const page = NAV.find((n) => n.id === route[0])
   const running = s.renders.filter((r) => r.state === 'rendering' || r.state === 'preparing').length
   const low = s.settings.low_balance_paise !== null && s.me.balance_paise < s.settings.low_balance_paise
   const quality = offlineSince || net.ping === null ? 'bad' : net.ping < 40 ? 'good' : net.ping < 80 ? 'warn' : 'bad'
+  const link = (n: (typeof NAV)[number] | (typeof MORE)[number]) => (
+    <button key={n.id} className={route[0] === n.id ? 'on' : ''} onClick={() => go(n.id)} title={n.label} aria-current={route[0] === n.id ? 'page' : undefined}>
+      <n.icon size={18} />
+      <span>{n.label}</span>
+      {n.id === 'renders' && running > 0 && <em>{running}</em>}
+    </button>
+  )
 
   return (
-    <div className={`shell${collapsed ? ' collapsed' : ''}`}>
+    <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <img src={collapsed ? icon : wordmark} alt={brand.name} height={collapsed ? 30 : 26} />
+          <img src={icon} alt="" />
+          <strong>{brand.name}</strong>
         </div>
-        <nav aria-label="Main">
-          {NAV.map((n) => (
-            <button key={n.id} className={route[0] === n.id ? 'on' : ''} onClick={() => go(n.id)} title={collapsed ? n.label : undefined} aria-current={route[0] === n.id ? 'page' : undefined}>
-              <n.icon size={17} />
-              <span>{n.label}</span>
-              {n.id === 'renders' && running > 0 && <em>{running}</em>}
-            </button>
-          ))}
-        </nav>
+        <nav aria-label="Main">{NAV.map(link)}</nav>
         <div className="sidebar-foot">
-          <button className="meter" onClick={() => go('drive')} title="Cloud storage used">
-            <HardDrive size={15} />
-            <span>
-              <small>{bytes(s.storage.used_bytes)} of {bytes(s.storage.quota_bytes)}</small>
-              <Progress value={s.storage.used_bytes / s.storage.quota_bytes} />
-            </span>
+          <button className={`wallet${low ? ' low' : ''}`} onClick={() => go('billing')} title="Credits">
+            <span className="label">{low ? 'Credits low' : 'Credits'}</span>
+            <strong>{rupees(s.me.balance_paise)}</strong>
           </button>
-          <button className={`meter${low ? ' low' : ''}`} onClick={() => go('billing')} title="Credits available">
-            <Wallet size={15} />
-            <span>
-              <strong>{rupees(s.me.balance_paise)}</strong>
-              <small>{low ? 'Credits are low' : 'Credits'}</small>
-            </span>
-          </button>
-          <button className="meter" onClick={() => go('settings/account')} title={s.me.email}>
-            <CircleUser size={15} />
-            <span>
-              <strong>{s.me.name}</strong>
-              <small>{s.me.test_mode ? 'Test mode' : s.me.email}</small>
-            </span>
-          </button>
-          <button className="collapse" onClick={toggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-            {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-            <span>Collapse</span>
-          </button>
+          <nav aria-label="Account">{MORE.map(link)}</nav>
         </div>
       </aside>
 
       <div className="main">
         <header className="topbar">
-          <h1>{page?.label ?? brand.name}</h1>
           <GlobalSearch />
+          <span className="grow" />
           {live && (
             <button className="session-pill" onClick={() => go('workspace')} title="Return to the workspace">
               <i />
@@ -84,16 +60,6 @@ export function Shell({ children }: { children: ReactNode }) {
             </button>
           )}
           <Notifications low={low} />
-          <Menu
-            label="Account"
-            icon={<CircleUser size={18} />}
-            items={[
-              { label: s.me.email, onClick: () => go('settings/account') },
-              null,
-              { label: 'Credits & Billing', onClick: () => go('billing') },
-              { label: 'Settings', onClick: () => go('settings') },
-            ]}
-          />
         </header>
         {offlineSince && <p className="banner bad flush">Can't reach {brand.name} right now. Retrying…</p>}
         <div className="page" key={route[0]}>{children}</div>
@@ -158,12 +124,12 @@ function GlobalSearch() {
 
   return (
     <div className="search" ref={box}>
-      <Search size={15} />
+      <Search size={16} />
       <input
         ref={input}
         value={q}
-        placeholder="Search projects, apps and files"
-        aria-label="Search"
+        placeholder="Search"
+        aria-label="Search projects, apps and files"
         onFocus={() => setOpen(true)}
         onChange={(e) => {
           setQ(e.target.value)
@@ -174,23 +140,23 @@ function GlobalSearch() {
       <kbd>Ctrl K</kbd>
       {open && needle && (
         <div className="search-results">
-          {projects.length + apps.length + files.length === 0 && <p className="hint">Nothing matches "{q}".</p>}
+          {projects.length + apps.length + files.length === 0 && <p className="hint" style={{ padding: '4px 10px 10px' }}>Nothing matches "{q}".</p>}
           {projects.length > 0 && <h4>Projects</h4>}
           {projects.map((p) => (
             <button key={p.id} onClick={() => pick(`projects/${p.id}`)}>
-              <Mono name={app(p.app_id)?.name ?? p.name} size={22} dim /> {p.name}
+              <Mono name={app(p.app_id)?.name ?? p.name} size={24} dim /> {p.name}
             </button>
           ))}
-          {apps.length > 0 && <h4>Applications</h4>}
+          {apps.length > 0 && <h4>Apps</h4>}
           {apps.map((a) => (
             <button key={a.id} onClick={() => pick('apps')}>
-              <Mono name={a.name} size={22} /> {a.name}
+              <Mono name={a.name} size={24} /> {a.name}
             </button>
           ))}
           {files.length > 0 && <h4>Files</h4>}
           {files.map((f) => (
             <button key={f.path} onClick={() => pick(`drive/${hashPath(parentOf(f.path))}`)}>
-              <HardDrive size={15} /> {f.name} <small>{parentOf(f.path) || 'Cloud Drive'}</small>
+              <HardDrive size={15} /> {f.name} <small>{parentOf(f.path) || 'Drive'}</small>
             </button>
           ))}
         </div>
@@ -208,7 +174,7 @@ function Notifications({ low }: { low: boolean }) {
 
   useEffect(() => {
     if (!open) return
-    api<Activity[]>('/activity').then((a) => setItems(a.slice(0, 12)), () => setItems([]))
+    api<Activity[]>('/activity').then((a) => setItems(a.slice(0, 10)), () => setItems([]))
     const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
@@ -217,12 +183,12 @@ function Notifications({ low }: { low: boolean }) {
   return (
     <div className="menu" ref={ref}>
       <button className="icon" aria-label="Notifications" title="Notifications" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Bell size={17} />
+        <Bell size={18} />
         {(low || failed) && <b className="dot" />}
       </button>
       {open && (
         <div className="menu-list notes">
-          <h4>Notifications</h4>
+          <h4>Recent</h4>
           {low && (
             <button onClick={() => { setOpen(false); go('billing') }}>
               <span>Credits are low: {rupees(s.me.balance_paise)} left</span>
@@ -232,11 +198,11 @@ function Notifications({ low }: { low: boolean }) {
           {failed && (
             <button onClick={() => { setOpen(false); go('renders') }}>
               <span>A render job failed</span>
-              <small>Open Render Queue</small>
+              <small>Open Renders</small>
             </button>
           )}
           {items === null && <div className="skeleton" style={{ height: 40 }} />}
-          {items?.length === 0 && !low && !failed && <p className="hint">Nothing yet. Activity on your account shows up here.</p>}
+          {items?.length === 0 && !low && !failed && <p className="hint" style={{ padding: '0 10px 10px' }}>Nothing yet.</p>}
           {items?.map((a) => (
             <div key={a.id} className="note">
               <span>{describe(a, s.apps)}</span>

@@ -1,4 +1,4 @@
-import { Check, Gauge, Loader, LogOut, Maximize, Minimize, PanelLeft, Settings, WifiOff } from 'lucide-react'
+import { Check, Gauge, Loader, LogOut, Maximize, Minimize, PanelLeft, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import brand from '../../../../brand/brand.json'
 import icon from '../../../../brand/icon.png'
@@ -6,7 +6,7 @@ import { type CloudApp, type Session } from '../api'
 import { FileBrowser } from '../FileBrowser'
 import { Tick } from '../Shell'
 import { useStore } from '../store'
-import { Chip, clock, Empty, Menu, Modal, Mono, Progress, rupees } from '../ui'
+import { Chip, clock, Empty, Modal, Mono, Progress, rupees } from '../ui'
 
 type Connection = 'connecting' | 'connected' | 'reconnecting' | 'lost' | 'simulated'
 const CONNECTION: Record<Connection, { label: string; tone: 'good' | 'warn' | 'bad' | 'neutral' }> = {
@@ -151,7 +151,7 @@ export function Workspace() {
         <button className="ws-logo" onClick={exit} title={`Back to ${brand.name}`}><img src={icon} alt={brand.name} height={26} /></button>
         <div className="ws-title">
           <strong>{p?.name ?? 'No project'}</strong>
-          <small>{a?.name} {a?.version}</small>
+          <small>{a?.name}</small>
         </div>
         <Chip tone={CONNECTION[connection].tone} title={preview ? 'Design preview of this connection state' : undefined}>
           {CONNECTION[connection].label}{preview && ' · preview'}
@@ -160,28 +160,19 @@ export function Workspace() {
         <div className="ws-figures" title={`Charged so far: ${rupees(live.charged_paise)} at ${rupees(live.rate_paise_per_hour)} per hour`}>
           <span>{running && live.started_at ? <Tick from={live.started_at} /> : '00:00'}</span>
           <strong>{rupees(live.charged_paise)}</strong>
-          <small>{rupees(live.rate_paise_per_hour)}/h{s.me.test_mode && ' · test'}</small>
         </div>
         <button className={`icon${files ? ' on' : ''}`} aria-label="Project files" title="Project files" aria-pressed={files} onClick={() => setFiles(!files)}><PanelLeft size={17} /></button>
         <button className={`icon${resources ? ' on' : ''}`} aria-label="Resources" title="Resources" aria-pressed={resources} onClick={() => setResources(!resources)}><Gauge size={17} /></button>
         <button className="icon" aria-label={full ? 'Exit fullscreen' : 'Fullscreen'} title={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => (full ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>
           {full ? <Minimize size={17} /> : <Maximize size={17} />}
         </button>
-        <Menu label="Workspace settings" icon={<Settings size={17} />} items={[
-          { label: 'Workspace preferences', onClick: () => go('settings/workspace') },
-          null,
-          { label: 'Preview: Connected', onClick: () => setPreview('connected') },
-          { label: 'Preview: Reconnecting', onClick: () => setPreview('reconnecting') },
-          { label: 'Preview: Connection lost', onClick: () => setPreview('lost') },
-          { label: 'Stop preview', onClick: () => setPreview(null) },
-        ]} />
         <button onClick={exit}><LogOut size={15} /> Exit</button>
       </header>
 
       <div className="ws-body">
         {files && (
           <aside className="ws-files">
-            <FileBrowser compact base={p?.folder ?? ''} rootLabel={p ? 'Project Files' : 'Cloud Drive'} key={p?.folder ?? ''} />
+            <FileBrowser compact base={p?.folder ?? ''} rootLabel={p ? 'Project files' : 'Drive'} key={p?.folder ?? ''} />
           </aside>
         )}
         <StreamViewport app={a} session={live} connection={connection} onRetry={() => { setPreview(null); refresh() }} />

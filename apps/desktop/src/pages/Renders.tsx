@@ -85,9 +85,6 @@ export function RenderTable({ renders, showProject = true }: { renders: Render[]
   return (
     <>
       <div className="table renders">
-        <div className="tr th">
-          <span>Render</span><span>Progress</span><span>Status</span><span>Cost</span><span>Started</span><span />
-        </div>
         {renders.map((r) => (
           <div className="tr" key={r.id}>
             <span>
@@ -99,8 +96,7 @@ export function RenderTable({ renders, showProject = true }: { renders: Render[]
               <small>{r.frames_done} of {r.frames_total} frames</small>
             </span>
             <span><Chip tone={TONE[r.state]}>{LABEL[r.state]}</Chip></span>
-            <span>{rupees(r.charged_paise)}<small>of {rupees(r.est_paise)} est.</small></span>
-            <span>{r.started_at ? ago(r.started_at) : '—'}</span>
+            <span title={`${rupees(r.est_paise)} estimated`}>{rupees(r.charged_paise)}</span>
             <span className="row-actions">
               {isActive(r) && <button className="icon" title="Cancel" aria-label={`Cancel ${r.name}`} onClick={() => act(r, 'cancel')}><Ban size={15} /></button>}
               {(r.state === 'failed' || r.state === 'cancelled') && <button className="icon" title="Retry" aria-label={`Retry ${r.name}`} onClick={() => act(r, 'retry')}><RotateCcw size={15} /></button>}
@@ -134,19 +130,17 @@ export function RenderTable({ renders, showProject = true }: { renders: Render[]
 export function Renders() {
   const { s } = useStore()
   const [creating, setCreating] = useState(false)
-  const active = s.renders.filter(isActive)
-  const history = s.renders.filter((r) => !isActive(r))
+  // In-flight jobs first, then history, newest first within each.
+  const jobs = [...s.renders.filter(isActive), ...s.renders.filter((r) => !isActive(r))]
   return (
     <>
-      <div className="split-head">
-        <p className="lead">Background renders run on their own machines, separate from your editing session. You can close the app while they work.</p>
+      <div className="row-head" style={{ marginTop: 0 }}>
+        <h1 style={{ margin: 0 }}>Renders</h1>
         <button className="primary" onClick={() => setCreating(true)}><Plus size={15} /> New render</button>
       </div>
+      <p className="lead">Renders run on their own machines, so you can keep working or close the app.</p>
       {!s.me.test_mode && <p className="banner warn">Render machines are not connected yet. Jobs wait in the queue until they are.</p>}
-      <h4 className="label">In progress</h4>
-      {active.length ? <RenderTable renders={active} /> : <Empty icon={<Layers size={20} />} title="Nothing rendering">Queue a render from a Blender project and follow it here.</Empty>}
-      <h4 className="label">History</h4>
-      {history.length ? <RenderTable renders={history} /> : <p className="hint">Finished, failed and cancelled jobs are kept here.</p>}
+      {jobs.length ? <RenderTable renders={jobs} /> : <Empty icon={<Layers size={20} />} title="No renders yet">Start one from a Blender project.</Empty>}
       {creating && <NewRender onClose={() => setCreating(false)} />}
     </>
   )

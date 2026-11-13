@@ -27,7 +27,7 @@ type Dialog =
 let transferSeq = 0
 
 /** Browse, upload and manage files under `base`. Used by Cloud Drive, a project's Files tab, and the workspace sidebar. */
-export function FileBrowser({ base = '', path: controlled, onPath, compact, rootLabel = 'Cloud Drive' }: {
+export function FileBrowser({ base = '', path: controlled, onPath, compact, rootLabel = 'Drive' }: {
   base?: string
   path?: string
   onPath?: (p: string) => void
@@ -173,7 +173,7 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
         <div className="files-actions">
           <label className="inline-search">
             <Search size={14} />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search files" aria-label="Search files" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search files" />
           </label>
           <button className={compact ? 'icon' : ''} onClick={() => setDialog({ kind: 'folder' })} title="New folder" aria-label="New folder">
             <FolderPlus size={15} /> {!compact && 'New folder'}
@@ -203,15 +203,6 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
         </Empty>
       ) : (
         <div className="file-list" role="list">
-          {!compact && (
-            <div className="file-head">
-              <span>Name</span>
-              <span>Size</span>
-              <span>Modified</span>
-              <span>Status</span>
-              <span />
-            </div>
-          )}
           {rows.map((e) => {
             const Icon = e.is_dir ? Folder : ICONS[kindOf(e.name)]
             return (
@@ -223,7 +214,6 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
                 </span>
                 {!compact && <span>{e.is_dir ? '—' : bytes(e.size)}</span>}
                 {!compact && <span>{ago(e.modified)}</span>}
-                {!compact && <span className="in-cloud">In cloud</span>}
                 <Menu label={`Actions for ${e.name}`} items={menuFor(e)} />
               </div>
             )

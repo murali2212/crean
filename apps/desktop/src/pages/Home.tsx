@@ -1,9 +1,8 @@
-import { Activity as ActivityIcon, HardDrive, Layers, LayoutGrid, Monitor, Play, Plus, Wallet } from 'lucide-react'
+import { Activity as ActivityIcon, Play, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { type Activity, api, type CloudApp } from '../api'
-import { Tick } from '../Shell'
 import { useStore } from '../store'
-import { ago, bytes, Chip, describe, Empty, Mono, Progress, rupees, Thumb } from '../ui'
+import { ago, Chip, describe, Empty, Mono, rupees, Thumb } from '../ui'
 
 export function ActivityList({ projectId, limit = 8 }: { projectId?: string; limit?: number }) {
   const { s } = useStore()
@@ -26,7 +25,8 @@ export function ActivityList({ projectId, limit = 8 }: { projectId?: string; lim
   )
 }
 
-export function AppCard({ app, compact }: { app: CloudApp; compact?: boolean }) {
+/** One app: what it is, what it costs, one button. */
+export function AppTile({ app }: { app: CloudApp }) {
   const { open, live } = useStore()
   const [busy, setBusy] = useState(false)
   const running = live?.app_id === app.id
@@ -36,117 +36,82 @@ export function AppCard({ app, compact }: { app: CloudApp; compact?: boolean }) 
     setBusy(false)
   }
   return (
-    <article className={`card app-card${app.status === 'available' ? '' : ' muted'}`}>
-      <header>
-        <Mono name={app.name} dim={app.status !== 'available'} />
-        {app.status === 'available' ? <Chip tone={running ? 'live' : 'good'}>{running ? 'Running' : 'Cloud'}</Chip> : <Chip>{app.status === 'soon' ? 'Coming soon' : 'Planned'}</Chip>}
-      </header>
-      <h3>{app.name}</h3>
-      {!compact && <p>{app.description}</p>}
-      <dl>
-        {app.version && <><dt>Version</dt><dd>{app.version}</dd></>}
-        {!compact && app.requires && <><dt>Runs on</dt><dd>{app.requires}</dd></>}
-        {app.rate_paise_per_hour && <><dt>Price</dt><dd>{rupees(app.rate_paise_per_hour)} / hour</dd></>}
-      </dl>
-      {app.status === 'available' && (
+    <article className="card app">
+      <Mono name={app.name} />
+      <div>
+        <h3>{app.name}</h3>
+        <p>{app.description}</p>
+      </div>
+      <footer>
+        <span className="num">{rupees(app.rate_paise_per_hour ?? 0)}<small> / hour</small></span>
         <button className="primary" disabled={busy} onClick={launch}>
-          <Play size={14} /> {running ? 'Return to workspace' : busy ? 'Opening…' : 'Open'}
+          <Play size={14} /> {running ? 'Return' : busy ? 'Opening…' : 'Open'}
         </button>
-      )}
+      </footer>
     </article>
   )
 }
 
 export function Home() {
-  const { s, go, open, live, app, project } = useStore()
+  const { s, go, open, live, app } = useStore()
   const hour = new Date().getHours()
   const recent = s.projects[0]
   const recentApp = recent && app(recent.app_id)
-  const activeRenders = s.renders.filter((r) => r.state === 'preparing' || r.state === 'rendering' || r.state === 'queued')
+  const isOpen = recent && live?.project_id === recent.id
 
   return (
     <>
-      <section className="hello">
-        <h2>Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {s.me.name}</h2>
+      <header className="hello">
+        <h1>Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {s.me.name}</h1>
         <p>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      </section>
+      </header>
 
-      <h4 className="label">Continue working</h4>
       {recent ? (
         <article className="card continue">
           <Thumb project={recent} app={recentApp} />
           <div>
-            <Chip tone={live?.project_id === recent.id ? 'live' : 'neutral'}>{live?.project_id === recent.id ? 'Open now' : 'Ready'}</Chip>
-            <h3>{recent.name}</h3>
-            <p>{recentApp?.name} {recentApp?.version} · {bytes(recent.size_bytes)} · {recent.last_opened_at ? `opened ${ago(recent.last_opened_at).toLowerCase()}` : `created ${ago(recent.created_at).toLowerCase()}`}</p>
+            {isOpen ? <Chip tone="live">Open now</Chip> : <span className="label">Continue working</span>}
+            <h2>{recent.name}</h2>
+            <p>{recentApp?.name} · {recent.last_opened_at ? `opened ${ago(recent.last_opened_at).toLowerCase()}` : `created ${ago(recent.created_at).toLowerCase()}`}</p>
             <div className="actions">
-              <button className="primary" onClick={() => open(recent.app_id, recent.id)}><Play size={14} /> Open project</button>
-              <button onClick={() => go(`projects/${recent.id}`)}>Details</button>
+              <button className="primary" onClick={() => open(recent.app_id, recent.id)}><Play size={14} /> {isOpen ? 'Return to workspace' : 'Open project'}</button>
+              <button className="ghost" onClick={() => go(`projects/${recent.id}`)}>Files</button>
             </div>
           </div>
         </article>
       ) : (
-        <Empty icon={<Plus size={20} />} title="No projects yet" action={<button className="primary" onClick={() => go('projects/new')}>Create a project</button>}>
-          A project keeps your files, application and renders together, so you can reopen it in one click.
-        </Empty>
+        <div className="card">
+          <Empty icon={<Plus size={20} />} title="Start with a project" action={<button className="primary" onClick={() => go('projects/new')}>New project</button>}>
+            A project keeps your files and your app together, so it reopens in one click.
+          </Empty>
+        </div>
       )}
 
-      <div className="split-head">
-        <h4 className="label">Quick launch</h4>
-        <button className="ghost" onClick={() => go('apps')}><LayoutGrid size={14} /> All applications</button>
+      <div className="row-head">
+        <h2>Open an app</h2>
+        <button className="ghost" onClick={() => go('apps')}>All apps</button>
       </div>
       <div className="grid apps">
-        {['blender', 'unreal', 'resolve'].map((id) => app(id)).filter((a) => a !== undefined).map((a) => <AppCard key={a.id} app={a} compact />)}
+        {s.apps.filter((a) => a.status === 'available').map((a) => <AppTile key={a.id} app={a} />)}
       </div>
-
-      <h4 className="label">Overview</h4>
-      <div className="grid stats">
-        <button className="card stat" onClick={() => go('drive')}>
-          <HardDrive size={16} />
-          <strong>{bytes(s.storage.used_bytes)}</strong>
-          <small>of {bytes(s.storage.quota_bytes)} cloud storage</small>
-          <Progress value={s.storage.used_bytes / s.storage.quota_bytes} />
-        </button>
-        <button className="card stat" onClick={() => go('billing')}>
-          <Wallet size={16} />
-          <strong>{rupees(s.me.balance_paise)}</strong>
-          <small>credits · {rupees(s.me.month_usage_paise)} used this month</small>
-        </button>
-        <button className="card stat" onClick={() => go(live ? 'workspace' : 'apps')}>
-          <Monitor size={16} />
-          <strong>{live ? app(live.app_id)?.name : 'None'}</strong>
-          <small>{live ? (live.state === 'running' && live.started_at ? <>running <Tick from={live.started_at} />{live.project_id && ` · ${project(live.project_id)?.name}`}</> : 'starting…') : 'active cloud session'}</small>
-        </button>
-        <button className="card stat" onClick={() => go('renders')}>
-          <Layers size={16} />
-          <strong>{activeRenders.length}</strong>
-          <small>render {activeRenders.length === 1 ? 'job' : 'jobs'} in the queue</small>
-        </button>
-      </div>
-
-      <h4 className="label">Recent activity</h4>
-      <div className="card flush"><ActivityList /></div>
     </>
   )
 }
 
 export function Applications() {
-  const { s, route, go } = useStore()
-  const category = route[1] ?? 'All'
-  const shown = s.apps.filter((a) => category === 'All' || a.category === category)
+  const { s } = useStore()
+  const later = s.apps.filter((a) => a.status !== 'available')
   return (
     <>
-      <p className="lead">Open an application and it runs on a cloud GPU sized for it. There is nothing to set up, and you pay only while it is open.</p>
-      <div className="tabs" role="tablist">
-        {['All', ...s.categories].map((c) => (
-          <button key={c} role="tab" aria-selected={c === category} className={c === category ? 'on' : ''} onClick={() => go(c === 'All' ? 'apps' : `apps/${encodeURIComponent(c)}`)}>{c}</button>
-        ))}
+      <h1>Apps</h1>
+      <p className="lead">Each app runs on a cloud GPU sized for it. You pay by the minute, only while it is open.</p>
+      <div className="grid apps">
+        {s.apps.filter((a) => a.status === 'available').map((a) => <AppTile key={a.id} app={a} />)}
       </div>
-      {shown.length === 0 ? (
-        <Empty icon={<LayoutGrid size={20} />} title="Your own applications">Installing your own applications onto a personal cloud disk is planned for a later release. Today the catalogue holds the built-in applications.</Empty>
-      ) : (
-        <div className="grid apps">{shown.map((a) => <AppCard key={a.id} app={a} />)}</div>
-      )}
+      <div className="row-head"><h2>Coming later</h2></div>
+      <div className="later">
+        {later.map((a) => <Chip key={a.id}>{a.name}{a.status === 'soon' && ' · soon'}</Chip>)}
+      </div>
     </>
   )
 }

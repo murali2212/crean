@@ -12,44 +12,44 @@
     "hash": "b69ebb9df4cdc64ab491276940d06812"
   },
   "A:\\cura-app\\apps\\desktop\\src\\FileBrowser.tsx": {
-    "mtime": 1794542195.6548376,
-    "hash": "dcd9a4c04c719a1cdf5925974204a493"
+    "mtime": 1794581856.637751,
+    "hash": "7eaae1b8b970f2ef0a316e902223647b"
   },
   "A:\\cura-app\\apps\\desktop\\src\\main.tsx": {
-    "mtime": 1794542280.8468795,
-    "hash": "b5be1e022fe9f5be8a83587ae0568eb4"
+    "mtime": 1794545412.8896518,
+    "hash": "cea2c21e661a2fad52f282ae0ade2d67"
   },
   "A:\\cura-app\\apps\\desktop\\src\\Shell.tsx": {
-    "mtime": 1794512875.4169536,
-    "hash": "bde6861ca85a524b5098b83d30c13ad5"
+    "mtime": 1794545412.9360063,
+    "hash": "48c0e46302ef9d6e4ea5a6ab86c13053"
   },
   "A:\\cura-app\\apps\\desktop\\src\\store.tsx": {
     "mtime": 1794512791.3487206,
     "hash": "eda9efe6d5c6dac81c1bfb05df07430f"
   },
   "A:\\cura-app\\apps\\desktop\\src\\ui.tsx": {
-    "mtime": 1794542247.133113,
-    "hash": "4a26e1198449db38a78774ffb1057fc4"
+    "mtime": 1794545412.8363955,
+    "hash": "05771ebd96d16bc66ecd0077bf9c07a9"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Account.tsx": {
-    "mtime": 1794513059.1532514,
-    "hash": "a210e3b5f20c342b88328e3de27b1923"
+    "mtime": 1794581882.6527145,
+    "hash": "0026b00f336157768f63592508a38598"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Home.tsx": {
-    "mtime": 1794512969.75829,
-    "hash": "ca03ea22a86738c4d94d51ad534fa9ae"
+    "mtime": 1794545412.99342,
+    "hash": "07611dd6cf5aa6fdb5520e8a9d711617"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Projects.tsx": {
-    "mtime": 1794512969.8846633,
-    "hash": "4b42c933f88dc2400f0034173f02b8f5"
+    "mtime": 1794581836.9033957,
+    "hash": "dd09913d3926750b58018fd27dad43ca"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Renders.tsx": {
-    "mtime": 1794512969.8271835,
-    "hash": "3b4765184521f3ec9ad55ca254b68d32"
+    "mtime": 1794581856.6644762,
+    "hash": "e9ed1e61ac5120214efe0e9a281c5c46"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Workspace.tsx": {
-    "mtime": 1794542247.1311023,
-    "hash": "ddceccd8dcca964ddd5753a9fc4b8961"
+    "mtime": 1794581908.350788,
+    "hash": "26b8b6399a1cb95eac5f0ed23a705ec2"
   },
   "A:\\cura-app\\services\\control\\control\\app.py": {
     "mtime": 1794542184.9824395,
@@ -96,8 +96,12 @@
     "hash": "c4fbfaf6243999a8893058c7086d9417"
   },
   "A:\\cura-app\\CLAUDE.md": {
-    "mtime": 1794511042.0891516,
-    "hash": "93318db7ff226e1ecbe51ac61b986636"
+    "mtime": 1794582058.7915568,
+    "hash": "be03428f3805462cddcd65d81f9da6d6"
+  },
+  "A:\\cura-app\\Cura \u2014 Desktop App UI.html": {
+    "mtime": 1794544680.4091651,
+    "hash": "718fe71417e85a27f6caefa3c5f1315e"
   },
   "A:\\cura-app\\apps\\desktop\\index.html": {
     "mtime": 1794513171.3342955,

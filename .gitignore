@@ -7,6 +7,6 @@ __pycache__/
 .env
 .env.*
 .graphify_python
-graphify-out/cache/
+**/graphify-out/cache/
 storage/
 graphify-out/.graphify_chunk_*.json

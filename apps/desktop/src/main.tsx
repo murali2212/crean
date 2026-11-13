@@ -1,3 +1,5 @@
+import '@fontsource-variable/urbanist'
+import '@fontsource-variable/jetbrains-mono'
 import { Component, type ReactNode, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import brand from '../../../brand/brand.json'
