@@ -19,11 +19,15 @@ export type Metrics = {
   cpu_util: number
   ram_used_gb: number
   ram_total_gb: number
+  gpu_temp_c: number
+  cpu_model: string
+  cpu_cores: number
 }
 export type Session = {
   id: string
   app_id: string
   project_id: string | null
+  provider: string
   state: 'starting' | 'running' | 'stopped' | 'failed'
   step: 'provisioning' | 'verifying' | 'preparing' | 'ready' | null
   stop_reason: string | null
@@ -67,9 +71,9 @@ export type Settings = {
   low_balance_paise: number | null
   notify_low_balance: boolean
   notify_render_done: boolean
-  ws_show_files: boolean
-  ws_show_resources: boolean
   ws_confirm_exit: boolean
+  overlay_enabled: boolean
+  overlay_on_top: boolean
 }
 export type State = {
   me: {
@@ -180,9 +184,26 @@ export async function downloadMbps(bytes = 1_000_000): Promise<number> {
   return (buf.byteLength * 8) / ((performance.now() - t) / 1000) / 1e6
 }
 
+export async function uploadMbps(bytes = 500_000): Promise<number> {
+  const t = performance.now()
+  await fetch(BASE + '/speedtest', { method: 'POST', body: new Uint8Array(bytes), cache: 'no-store' })
+  return (bytes * 8) / ((performance.now() - t) / 1000) / 1e6
+}
+
 declare global {
   interface Window {
     /** Present only inside the desktop app (Electron preload). */
-    desktop?: { offload(file: File, sha256: string): Promise<{ ok: boolean; error?: string }> }
+    desktop?: {
+      offload(file: File, sha256: string): Promise<{ ok: boolean; error?: string }>
+      /** Bring the running cloud app's own window to the front. */
+      showAppWindow(): void
+      /** Show the Control Center, optionally at a route such as "billing". */
+      openControlCenter(route?: string): void
+      /** Overlay only: take clicks while the pointer is over it, pass them through otherwise. */
+      setOverlayInteractive(on: boolean): void
+      hideTrayPanel(): void
+      /** Give this window its own taskbar icon (a PNG data URL). */
+      setWindowIcon(dataUrl: string): void
+    }
   }
 }

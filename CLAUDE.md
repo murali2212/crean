@@ -5,7 +5,7 @@ Sibling product "Cura Assistant" lives in `A:\cura assistant` and is separate.
 
 ## Recall
 Query the graph, do not read the plans: `graphify-out/graph.json` (`/graphify query "..."` from this folder).
-The plans in `docs/` still say "Evify"; that was the working name.
+The plans in `docs/` say Cura; "Evify" was the earlier working name. Round 5 (2026-11-13): no workspace inside Cura; apps open as native windows; background service, tray panel, optional overlay, Control Center (plan section S8).
 
 ## Rules
 - Look: warm light paper with near-black ink and one orange accent (the workspace alone is dark). Fonts: Urbanist for text, JetBrains Mono for numbers and small labels, bundled via @fontsource-variable. Keep it minimal: one main action per screen, no dashboards of tiles.

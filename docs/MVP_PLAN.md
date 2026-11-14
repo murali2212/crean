@@ -1,12 +1,12 @@
-# Evify (working name) — MVP Plan
+# Cura — MVP Plan
 
 Approved 2026-11-13. Companion document: `PRODUCTION_PLAN.md`. Sections marked SHARED and COMPETITION appear in both.
 
 ## Context
 
-You gave me the Evify strategy document and asked for two build plans: full production with security, and an MVP. You then corrected the product shape. This revision rebuilds both plans around that correction.
+You gave me the strategy document for the product, then called Evify and now named Cura, and asked for two build plans: full production with security, and an MVP. You then corrected the product shape. This revision rebuilds both plans around that correction.
 
-**The product, in your words, restated:** a Windows desktop app. Install it and everything sets itself up. A new drive appears in File Explorer next to C:. Drop files on it and they live in the cloud, not on your disk. Click Blender or DaVinci Resolve in the app and it opens in its own window, running on a cloud GPU, with that same drive already attached. No website, no IP addresses, no ports, no second streaming app.
+**The product, in your words, restated:** a Windows desktop app. Install it and everything sets itself up. A new drive appears in File Explorer next to C:. Drop files on it and they live in the cloud, not on your disk. Launch Blender or DaVinci Resolve from Cura and it opens as a normal Windows app window, running on a cloud GPU, with that same drive already attached. Cura keeps running in the background, in the system tray. No website, no IP addresses, no ports, no second streaming app, no workspace to work inside.
 
 | Decision | Answer |
 |---|---|
@@ -14,10 +14,10 @@ You gave me the Evify strategy document and asked for two build plans: full prod
 | Form | Windows desktop app. Web is only a download page |
 | MVP apps | Blender **and DaVinci Resolve** |
 | First market | India |
-| Location | New folder `A:\evify` |
-| Name | Working name. Brand must be swappable in one place |
+| Location | `A:\cura-app` |
+| Name | Cura (renamed from the working name Evify on 2026-11-13). Brand stays swappable in one place |
 
-Nothing for Evify exists in the workspace today (searched). Clean start.
+Nothing for Cura existed in the workspace when this plan was written (searched). Clean start.
 
 ---
 
@@ -47,18 +47,25 @@ Nothing for Evify exists in the workspace today (searched). Clean start.
 | Credits required before a cloud app starts | **Added** (round 3, launch gate) | S4, S7 |
 | Apps on the user's own PC keep using their own CPU and GPU | **Confirmed** (round 3) | S3 |
 | Users install their own apps on the cloud later | **Added** to roadmap P3 | A5 |
-| Internet speed shown in the corner | **Added** (round 3) | S4, B5 |
+| Internet speed shown in the corner | **Changed** (round 5): in the tray panel and the Control Center; over apps only through the optional overlay | S8 |
 | Research the competitors and find how to beat them | **Added** (round 4, checked against live sources) | COMPETITION section |
+| No Creative Workspace: no app inside Cura, no browser, no remote-desktop window | **Confirmed** (round 5). The plans never had one; the app's current code prototype does, and it goes | S4, S8 |
+| Launched apps open as normal Windows windows, running in the cloud | **Changed** (round 5): one native window per app, with its own name, icon and taskbar entry | S4, S5 |
+| Cura keeps running in the background and manages machines, resources, storage, network, billing and sessions | **Added** (round 5) | S8 |
+| System tray panel | **Added** (round 5) | S8 |
+| Optional floating performance overlay, off by default | **Added** (round 5) | S8 |
+| Cura Control Center, separate from the apps | **Added** (round 5) | S8 |
+| 7-step flow from launch to background monitoring | **Added** (round 5) | S4 |
 
 ## Seven corrections you need to know before approving
 
-1. **Agreed rule (your round-3 answer): where an app is started decides whose hardware it uses.** An app installed on the user's own PC and started from Windows uses their own CPU and GPU, as normal. An app started from the **Apps section** of our app runs in the cloud and uses none of their hardware. The cloud drive is visible to both. Today the Apps section holds our built-in apps. Installing your own apps on the cloud comes in a later update (P3). Optional extra in P2: cloud-made proxy files so a local Resolve edits heavy footage smoothly.
+1. **Agreed rule (your round-3 answer): where an app is started decides whose hardware it uses.** An app installed on the user's own PC and started from Windows uses their own CPU and GPU, as normal. An app launched from the **Applications** section of the Cura Control Center runs in the cloud and uses none of their hardware. The cloud drive is visible to both. Today that section holds our built-in apps. Installing your own apps on the cloud comes in a later update (P3). Optional extra in P2: cloud-made proxy files so a local Resolve edits heavy footage smoothly.
 2. **Parsec does not fit.** It is a separate app with its own account and a per-seat commercial licence, which is exactly what you said you do not want. The plan bundles an open-source stream pair instead (Sunshine on the cloud node, Moonlight client shipped inside our installer). The user never sees either name.
 3. **Zip-and-upload when the session closes is risky and slow.** A crash loses the whole session, and a 60 GB project must fully download before the next launch. The plan uses a live drive that writes changes back within seconds and reads files on demand.
 4. **Fallback to Iceland or Europe will not work for live sessions from India.** Latency goes past 150 ms and the app feels broken. Out-of-India capacity is used for renders and exports only. Live sessions fall back to another India-region provider or the user sees an honest queue.
 5. **RunPod-style container clouds cannot run Windows apps** such as Resolve. They can serve headless Blender renders later.
 6. **I have not verified that E2E Networks offers Windows GPU machines through an API.** Their TIR product is, to my knowledge, a Linux AI platform. This is the first thing week 1 tests, with AWS Mumbai as the known-working fallback.
-7. **"No lag" depends on the user's internet.** A stable 15–20 Mbps connection and an India-region node are required. The app runs a connection test at install and before each launch, says so plainly when the line is not good enough, and **shows live internet speed and ping in the corner** of the launcher and of every cloud app window.
+7. **"No lag" depends on the user's internet.** A stable 15–20 Mbps connection and an India-region node are required. The app runs a connection test at install and before each launch, says so plainly when the line is not good enough, and **shows live internet speed and ping** in the tray panel and the Control Center, and over apps through the optional overlay (S8).
 
 ---
 
@@ -66,7 +73,7 @@ Nothing for Evify exists in the workspace today (searched). Clean start.
 
 ## S1. What the user installs
 
-One signed installer. It installs the app, the drive driver, and the stream client, signs the user in, tops up a wallet by UPI, and mounts the drive. The app lives in the system tray and auto-updates.
+One signed installer. It installs Cura, the drive driver, and the stream client, signs the user in, tops up a wallet by UPI, and mounts the drive. Cura then runs as a background service in the system tray, starts with Windows and auto-updates. The Control Center is a window you open only when you need it (S8).
 
 ## S2. The cloud drive
 
@@ -86,39 +93,50 @@ One signed installer. It installs the app, the drive driver, and the stream clie
 | Mode | What happens | Whose hardware | Phase |
 |---|---|---|---|
 | **Local app + cloud drive** | The user's own installed app, started from Windows, reads and writes the cloud drive | The user's PC | MVP |
-| **Cloud app** | Double-click Blender or Resolve in the **Apps section**. It runs on a cloud GPU and appears in its own window. Needs credits | Cloud | MVP |
+| **Cloud app** | Click Launch on Blender or Resolve in the **Applications** section of the Control Center. It runs on a cloud GPU and opens as its own Windows window. Needs credits | Cloud | MVP |
 | **Open in cloud from the drive** | Right-click a `.blend` or media file on the drive → "Open in cloud" → same as above with the file loaded | Cloud | MVP |
 | **Your own apps on the cloud** | Install any app onto a personal cloud app disk that follows you between nodes | Cloud | P3 |
 | **Hybrid proxies** | Local app edits cloud-made proxies. Heavy exports run as cloud jobs | Both | P2 |
 
-The Apps section shows built-in apps as tiles with the hourly price on each tile.
+The Applications section lists the built-in apps with the hourly price, a Launch or Close button, and whether each one is running.
 
-## S4. Click to pixels: the 4-step launch
+## S4. Launch flow: from click to a native app window
 
 ```text
 0. CREDITS    Launch gate: wallet must cover a minimum session (about 15 minutes at that
-              app's rate). If not, the tile opens the UPI top-up instead of the app
-1. CLICK      User double-clicks an app tile in the Apps section (or a file on the drive)
-2. BROKER     Control plane picks the cheapest healthy India node of the right GPU class,
-              or takes a warm one. Node passes the health gate or is replaced
-3. PREPARE    Node agent mounts the drive, restores the user's app settings,
-              starts the app full-screen on a virtual display
-4. STREAM     Desktop app receives address + one-time credentials, opens the stream window
+              app's rate). If not, Launch opens the UPI top-up instead of the app
+1. LAUNCH     User clicks Launch in the Control Center's Applications section
+              (or "Open in cloud" on a file in the drive)
+2. PROVISION  Control plane picks the cheapest healthy India machine of the right GPU class,
+              or takes a warm one. The machine passes the health gate or is replaced
+3. START      Node agent mounts the drive, restores the user's app settings, and starts
+              the app alone on a virtual display sized to the user's screen
+4. STREAM     Cura's background service opens the app's stream as its own Windows window
+5. WORK       The app behaves like a desktop app: keyboard, mouse and shortcuts go straight
+              to it. The Control Center can be closed
+6. MONITOR    The background service keeps metering, monitoring and saving. The tray panel
+              and the Control Center show it (S8)
 ```
 
 Window behaviour:
-- The stream opens in **its own window**, titled and iconed as the app ("Blender"). The launcher drops to the tray and can be closed.
-- The cloud machine shows only the app. No Windows desktop, taskbar, or Start menu (kiosk shell).
-- Resizing the window changes the cloud display resolution.
-- **Corner indicator** on the launcher and on every cloud app window: internet speed (Mbps), ping to the node (ms), a green / amber / red quality dot, and wallet time left. It can be collapsed to just the dot. `shortcut: a small always-on-top pill drawn by our app over the stock stream client, move it inside the client when we fork it in P2.`
-- Closing the window asks: **Save and stop** or **Keep running** (billing continues, shown clearly). If the app or internet dies, the session waits 5 minutes for reconnect, then saves and stops.
+- **Each app is its own top-level Windows window**: titled and iconed as the app ("Blender"), its own taskbar button, Alt+Tab, snap, minimise, maximise, and move between monitors. No Cura frame, toolbar or sidebar around it.
+- **Never inside Cura.** No app runs inside the Control Center, in a browser, or in a remote-desktop window.
+- The cloud machine shows only the app. No Windows desktop, taskbar or Start menu ever reaches the stream (kiosk shell).
+- Resizing or maximising the window changes the cloud display resolution to match, so the app's own interface fills it.
+- Closing the app window asks: **Save and stop** or **Keep running** (billing continues, shown clearly). If the app is quit from its own menu, the session saves and stops. If the connection drops, the session waits 5 minutes for reconnect, then saves and stops.
+
+What still differs from a locally installed app, stated honestly:
+- The app's own Open and Save dialogs show the cloud machine's disks. The cloud drive has the same letter on both sides (S2), so paths match.
+- Responsiveness depends on the connection; ping is always visible in the tray panel.
+- Clipboard sync, dragging files onto the window, and pen pressure arrive in P2 with our own stream client.
+- One cloud app at a time in the MVP (one app per cloud machine). Two apps at once on one machine, each in its own window, is P2 after a spike.
 
 ## S5. Streaming and connection (fully automatic)
 
 | Piece | Choice |
 |---|---|
 | Host on node | Sunshine with NVIDIA hardware encoding |
-| Client in app | Moonlight, bundled and launched by our app with our window title. `shortcut: bundled stock client, fork it in P2 for pen pressure, drop-onto-window, and branding` |
+| Client on the PC | Moonlight, bundled and started by Cura's background service as a borderless window carrying the app's name and icon, not Cura's. `shortcut: stock client, retitled and re-iconed from outside through Windows APIs; fork it in P2 for native app identity, pen pressure, drop-onto-window, clipboard and stream stats` |
 | Headless display | Virtual display driver baked into the node image |
 | Pairing | Done by the node agent and the app through our API. One-time credentials per session. The user never types a PIN |
 | Ports and firewall (**connection broker**) | Control plane opens the node's stream ports only to the user's current IP, for the session only. The app gets address and ports from the API |
@@ -145,6 +163,45 @@ Routing rule: among providers whose region is within the latency budget of the u
 | Zero balance | Trigger app save → flush drive → stop node. Files are safe before the machine goes |
 | Idle 20 minutes | No input **and** GPU not busy (so exports and renders are never killed) → save, flush, stop |
 | Dead-man switch | Each node holds a short lease it must renew. If the control plane is unreachable, the node saves and shuts itself down. No runaway bills |
+
+## S8. Cura on your PC: background service, tray, overlay, Control Center (round 5)
+
+Cura is the cloud layer underneath your apps, not a place you work inside. Apps open as their own Windows windows (S4). Cura stays in the background, two clicks away.
+
+**Background service.** One process (the Electron main process) that starts with Windows, lives in the system tray, and keeps running when every Cura window is closed. It handles:
+
+| Job | How |
+|---|---|
+| Cloud machines | Asks the control plane to start, stop and replace machines, and follows each one's state |
+| Apps and sessions | Starts and supervises one stream client per running app, reconnects within the 5-minute grace, runs Save and stop |
+| Resource readings | GPU model, utilisation, VRAM and temperature. CPU model, cores and utilisation. RAM. Reported by the node agent every few seconds. Shown only, never used for billing |
+| Cloud storage | Supervises the drive mount, its cache cap and the quota |
+| Network and stream quality | Measures ping and speed to the cloud machine. `shortcut: stream bitrate, frame rate and dropped frames need our own stream client, add them in P2` |
+| Session time, rate, cost, credits | Read from the control plane's meter, the only source of billing (S7) |
+
+Quitting Cura from the tray while an app is running asks first. If Cura quits or crashes anyway, the cloud app keeps running through the 5-minute grace, then saves and stops (S7).
+
+**Tray panel.** Clicking the tray icon opens a compact panel: connection status · GPU utilisation and VRAM · CPU utilisation · RAM · network speed and ping · session duration · hourly rate · cost so far · **Open Control Center**. With no app running it shows the connection and credits only.
+
+**Floating overlay (optional, off by default).** Turned on from the tray panel or Settings. Shows GPU utilisation, VRAM, CPU, RAM, network speed and session cost.
+- Movable, with a transparent background and adjustable opacity
+- Always-on-top is a switch
+- Minimise to a small dot, or hide it
+- Clicks pass through it unless the pointer rests on it, so it never blocks the app underneath
+- Remembers its position on each screen, and hides itself when no cloud app is running
+
+**Control Center.** A separate management window, not a workspace. No app ever runs inside it.
+
+| Section | Shows |
+|---|---|
+| Overview | Active cloud machine · connection status · running apps · session start, duration and cost |
+| Resources | GPU model, utilisation, VRAM, temperature · CPU model, cores, utilisation · RAM · cloud storage capacity and usage |
+| Network | Ping and latency · download and upload speed · streaming quality |
+| Applications | Available apps with price per hour · Launch and Close · running status |
+| Cloud Storage | Free and used space · file management (the same files as the drive letter) |
+| Usage & Billing | Session duration · hourly price · live cost · credits left · billing history · Add credits |
+
+Settings sits alongside: spending limit, overlay, start with Windows, account.
 
 ---
 
@@ -173,7 +230,7 @@ Routing rule: among providers whose region is within the latency budget of the u
 | 11 | TPN readiness (Enterprise) | The content security assessment film and TV studios require |
 | 12 | Agent-native API / MCP server (P5) | AI agents can open projects and submit renders |
 | 13 | One-click export, no lock-in | Lowers the fear of committing work to a new platform |
-| 14 | Brand-neutral code | Brand in one config value. No "evify" in package names, schemas, buckets, or domains |
+| 14 | Brand-neutral code | Brand in one config value. No "cura" in package names, schemas, buckets, or domains |
 
 ---
 
@@ -274,14 +331,16 @@ Rendering still arrives early, as the first item in P2, but as a button ("Render
 
 | In | Out (phase) |
 |---|---|
-| Windows desktop app: installer, login, tray, auto-update | macOS client (P3) |
+| Cura desktop: installer, login, background service in the tray, auto-update | macOS client (P3) |
 | Cloud drive with drive letter, cache cap, Offload | Versions, soft-delete (P2) |
-| Apps section with built-in cloud apps: **Blender** and **DaVinci Resolve (free edition)** on Windows nodes | Unreal (P3), install-your-own-apps (P3), Resolve Studio licences (P2 spike), games (P6) |
+| Control Center: Overview, Resources, Network, Applications, Cloud Storage, Usage & Billing, Settings | — |
+| Applications section with built-in cloud apps: **Blender** and **DaVinci Resolve (free edition)** on Windows nodes | Unreal (P3), install-your-own-apps (P3), Resolve Studio licences (P2 spike), games (P6) |
 | Credit launch gate: no credits, no cloud app | — |
-| Rupee price per hour on every app tile, small credit packs, free trial minutes tied to a verified phone number | Student and institute plans (P2) |
-| Corner indicator: internet speed, ping, quality dot, wallet time left | Indicator inside the stream client itself (P2) |
+| Rupee price per hour on every app, small credit packs, free trial minutes tied to a verified phone number | Student and institute plans (P2) |
+| Tray panel: connection, GPU and VRAM, CPU, RAM, speed and ping, session time, hourly rate, cost so far, Open Control Center | — |
+| Floating overlay, off by default: movable, transparent, always-on-top switch, minimise and hide | Frame rate and dropped-frame readings (P2, own client) |
 | Open from drive (double-click / right-click) | Hybrid proxies for local apps (P2) |
-| Own-window streaming, kiosk shell, auto pairing, connection broker | Own client fork, pen pressure, drop onto stream window, relay (P2) |
+| Each app in its own native window (app name, icon, taskbar entry), kiosk shell, auto pairing, connection broker. No app ever shown inside Cura | Two apps at once on one machine, own client fork, pen pressure, drop onto window, clipboard, relay (P2) |
 | Settings persistence: Blender preferences, Resolve project library | Project manifest and lockfile (P2) |
 | Provider adapter with 2 India-region providers, latency-gated | Third provider, bring-your-own-cloud (P2, P5) |
 | Node health gate | Warm pools (P2) |
@@ -299,7 +358,7 @@ Start on day one (long lead times): provider accounts and **GPU quota in India**
 | Spike | Method | Pass |
 |---|---|---|
 | **Windows GPU node** | Create a Windows GPU machine by API on an India provider. Candidates: E2E Networks (Windows + GPU not confirmed by search), AIC Cloud, IndieGPU, with AWS Mumbai as the known-working control. Check real GPU, hardware encoding, boot time, hourly price | Scripted create-to-ready under 6 min, encoder works |
-| **Stream** | Sunshine + virtual display on that node, bundled Moonlight launched by a script on home broadband and 4G | 1080p60, lag an editor accepts, pairing with no human step |
+| **Stream** | Sunshine + virtual display on that node, bundled Moonlight launched by a script on home broadband and 4G | 1080p60, lag an editor accepts, pairing with no human step. The app shows as its own window with its name, icon and taskbar entry, and no remote desktop is ever visible |
 | **Drive** | rclone + WinFsp on R2, on a laptop and on the node. Scrub 4K footage in Resolve from the mounted drive | Smooth after first read, 10 GB file uploads and evicts cleanly |
 | **Resolve** | Install on Windows Server, GPU detected, project library saved and restored on a second node. Read Blackmagic's terms | Works, and terms do not forbid hosted use |
 
@@ -308,20 +367,20 @@ If the stream spike fails on Indian last-mile networks, stop and re-plan before 
 ## B4. Architecture (MVP)
 
 ```text
-Desktop app (Electron) ─ HTTPS ─ FastAPI control API ─ Postgres (Supabase Mumbai, RLS)
+Cura (Electron: service, tray, Control Center, overlay) ─ HTTPS ─ FastAPI control API ─ Postgres (Supabase Mumbai, RLS)
   ├ drive: WinFsp + rclone ──────────────► Cloudflare R2 (user prefix)
-  └ stream client (Moonlight) ◄─ encrypted ─ Windows GPU node (provider A or B, India)
+  └ stream client (Moonlight, one window per app) ◄─ encrypted ─ Windows GPU node (provider A or B, India)
                                              agent · kiosk shell · Sunshine · same drive
 ```
 
 ```text
-A:\evify\
+A:\cura-app\
   docs\                 PRODUCTION_PLAN.md · MVP_PLAN.md
-  apps\desktop\         Electron: launcher, tray, drive manager, stream launcher, updater
+  apps\desktop\         Electron: background service, tray panel, Control Center, overlay, drive manager, stream launcher, updater
   apps\site\            Download page (static)
   services\control\     FastAPI: API, broker, reconcilers, meter, ledger
   services\control\providers\   One adapter file per cloud
-  agent\                Node agent (Windows service): health gate, mount, launch, save, lease
+  agent\                Node agent (Windows service): health gate, mount, launch, save, lease, live resource readings
   images\               Scripted node image: drivers, virtual display, Sunshine, apps
   infra\                OpenTofu
 ```
@@ -334,8 +393,8 @@ Reuse instead of writing: **WinFsp + rclone** (drive), **Sunshine + Moonlight** 
 |---|---|---|
 | 1 | Four spikes | All gates decided |
 | 2–3 | Control plane: auth, schema with RLS, provider adapter #1, node reconciler, health gate, scripted node image, audit log | API creates a verified node and destroys it. Killing the API mid-create leaves no orphan |
-| 4–5 | Desktop app: signed installer, login, tray, drive mount with temporary credentials, Offload, quota meter, connection test, Apps section, corner speed indicator | Fresh Windows PC: install → drive visible → drop 5 GB → local space freed after verified upload. Corner shows live Mbps and ping |
-| 6–7 | Launch pipeline with Blender: broker → node → mount → kiosk → auto pair → own window. Blender settings persistence. Close-window dialog, reconnect grace | One click to a Blender window. Pull the network cable, reconnect within 5 min, work intact |
+| 4–5 | Cura desktop: signed installer, login, background service and tray panel, drive mount with temporary credentials, Offload, quota meter, connection test, Control Center sections | Fresh Windows PC: install → drive visible → drop 5 GB → local space freed after verified upload. Tray panel shows live Mbps and ping |
+| 6–7 | Launch pipeline with Blender: broker → node → mount → kiosk → auto pair → native app window. Live resource readings in the tray panel and Control Center. Floating overlay (off by default). Blender settings persistence. Close-window dialog, reconnect grace | One click to a Blender window with its own taskbar entry. Close the Control Center: Blender keeps running and the tray panel shows its cost. Pull the network cable, reconnect within 5 min, work intact |
 | 8 | DaVinci Resolve: image, project library persistence, cache on NVMe, export to drive, open-from-drive for both apps | Edit 4K footage from the drive, export, file appears on the laptop's drive. Reopen next day on a different node with the project intact |
 | 9 | Wallet: Razorpay UPI, credit launch gate, 60 s meter, warnings, save-first auto-kill, 20 min idle, dead-man lease | Empty wallet: tile opens top-up, no node is created. Balance hits zero: work saved, node gone within 2 min. Control plane down: node saves and stops itself |
 | 10 | Provider adapter #2, latency-gated fallback, firewall follows the user's IP | Provider A disabled → next launch lands on B with the same drive and settings |
@@ -386,6 +445,7 @@ No node runs unless a user is in a session, and sessions are prepaid. Fixed mont
 | Cloudflare R2 has no egress fee and supports temporary prefix-scoped credentials | Week 1 |
 | Sunshine + a virtual display driver run reliably on Windows Server GPU VMs, and pairing can be fully scripted | Week 1 |
 | Bundling Moonlight and WinFsp is compatible with their licences | Week 1 |
+| Cura's service can run the stock Moonlight window borderless and give it the app's name, icon and own taskbar entry from outside | Week 1 |
 | Blackmagic's terms allow hosting free Resolve. The free edition is limited to UHD, so 8K needs Studio | Week 1 |
 | Provider bandwidth pricing for the video stream | Week 1 |
 | Razorpay onboarding for a new entity | Day 1 |

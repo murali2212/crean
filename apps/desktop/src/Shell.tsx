@@ -1,4 +1,4 @@
-import { Bell, Folder, HardDrive, House, Layers, LayoutGrid, Search, Settings, Wallet } from 'lucide-react'
+import { Bell, Cpu, Folder, HardDrive, House, Layers, LayoutGrid, Search, Settings, Wallet, Wifi } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import brand from '../../../brand/brand.json'
 import icon from '../../../brand/icon.png'
@@ -8,14 +8,18 @@ import { ago, clock, describe, hashPath, Mono, parentOf, rupees } from './ui'
 
 // Five places to work, then two quieter ones for money and preferences.
 const NAV = [
-  { id: 'home', label: 'Home', icon: House },
+  { id: 'overview', label: 'Overview', icon: House },
+  { id: 'applications', label: 'Applications', icon: LayoutGrid },
   { id: 'projects', label: 'Projects', icon: Folder },
-  { id: 'apps', label: 'Apps', icon: LayoutGrid },
-  { id: 'drive', label: 'Drive', icon: HardDrive },
+  { id: 'storage', label: 'Cloud Storage', icon: HardDrive },
   { id: 'renders', label: 'Renders', icon: Layers },
 ] as const
+const MACHINE = [
+  { id: 'resources', label: 'Resources', icon: Cpu },
+  { id: 'network', label: 'Network', icon: Wifi },
+] as const
 const MORE = [
-  { id: 'billing', label: 'Billing', icon: Wallet },
+  { id: 'billing', label: 'Usage & Billing', icon: Wallet },
   { id: 'settings', label: 'Settings', icon: Settings },
 ] as const
 
@@ -24,7 +28,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const running = s.renders.filter((r) => r.state === 'rendering' || r.state === 'preparing').length
   const low = s.settings.low_balance_paise !== null && s.me.balance_paise < s.settings.low_balance_paise
   const quality = offlineSince || net.ping === null ? 'bad' : net.ping < 40 ? 'good' : net.ping < 80 ? 'warn' : 'bad'
-  const link = (n: (typeof NAV)[number] | (typeof MORE)[number]) => (
+  const link = (n: (typeof NAV)[number] | (typeof MACHINE)[number] | (typeof MORE)[number]) => (
     <button key={n.id} className={route[0] === n.id ? 'on' : ''} onClick={() => go(n.id)} title={n.label} aria-current={route[0] === n.id ? 'page' : undefined}>
       <n.icon size={18} />
       <span>{n.label}</span>
@@ -40,6 +44,8 @@ export function Shell({ children }: { children: ReactNode }) {
           <strong>{brand.name}</strong>
         </div>
         <nav aria-label="Main">{NAV.map(link)}</nav>
+        <span className="label nav-label">Cloud machine</span>
+        <nav aria-label="Cloud machine">{MACHINE.map(link)}</nav>
         <div className="sidebar-foot">
           <button className={`wallet${low ? ' low' : ''}`} onClick={() => go('billing')} title="Credits">
             <span className="label">{low ? 'Credits low' : 'Credits'}</span>
@@ -54,7 +60,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <GlobalSearch />
           <span className="grow" />
           {live && (
-            <button className="session-pill" onClick={() => go('workspace')} title="Return to the workspace">
+            <button className="session-pill" onClick={() => go('overview')} title="Session details">
               <i />
               {app(live.app_id)?.name} {live.state === 'running' && live.started_at ? <Tick from={live.started_at} /> : 'starting'}
             </button>
@@ -149,13 +155,13 @@ function GlobalSearch() {
           ))}
           {apps.length > 0 && <h4>Apps</h4>}
           {apps.map((a) => (
-            <button key={a.id} onClick={() => pick('apps')}>
+            <button key={a.id} onClick={() => pick('applications')}>
               <Mono name={a.name} size={24} /> {a.name}
             </button>
           ))}
           {files.length > 0 && <h4>Files</h4>}
           {files.map((f) => (
-            <button key={f.path} onClick={() => pick(`drive/${hashPath(parentOf(f.path))}`)}>
+            <button key={f.path} onClick={() => pick(`storage/${hashPath(parentOf(f.path))}`)}>
               <HardDrive size={15} /> {f.name} <small>{parentOf(f.path) || 'Drive'}</small>
             </button>
           ))}

@@ -25,9 +25,9 @@ SETTINGS_DEFAULTS = {
     "low_balance_paise": 2000,
     "notify_low_balance": True,
     "notify_render_done": True,
-    "ws_show_files": True,
-    "ws_show_resources": False,
-    "ws_confirm_exit": True,
+    "ws_confirm_exit": True,  # ask "Save and stop / Keep running" when an app window is closed
+    "overlay_enabled": False,  # floating performance overlay: off by default
+    "overlay_on_top": True,
 }
 
 
@@ -105,7 +105,8 @@ def ensure_user(db, now, email):
 
 def get_settings(db, user_id):
     row = db.execute("SELECT data FROM settings WHERE user_id=?", (user_id,)).fetchone()
-    return {**SETTINGS_DEFAULTS, **(json.loads(row[0]) if row else {})}
+    stored = json.loads(row[0]) if row else {}
+    return {k: stored.get(k, v) for k, v in SETTINGS_DEFAULTS.items()}  # drops keys from older versions
 
 
 def save_settings(db, user_id, patch):
@@ -278,7 +279,7 @@ def tick(db, providers, now):
 
 def view(db, providers, s):
     """Session as the desktop app sees it."""
-    out = {k: s[k] for k in ("id", "app_id", "project_id", "state", "stop_reason", "rate_paise_per_hour",
+    out = {k: s[k] for k in ("id", "app_id", "project_id", "provider", "state", "stop_reason", "rate_paise_per_hour",
                              "charged_paise", "created_at", "started_at", "ended_at")}
     out["minutes_left"] = balance(db, s["user_id"]) * 60 // s["rate_paise_per_hour"]
     provider = _provider(providers, s["provider"])

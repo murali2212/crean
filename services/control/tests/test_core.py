@@ -129,10 +129,18 @@ def test_spending_limit_blocks_launch_and_stops_a_running_session(env):
 
 def test_settings_reject_unknown_keys_and_wrong_types(env):
     db, _, _, user = env
-    for patch in ({"nope": 1}, {"ws_show_files": "yes"}, {"low_balance_paise": -5}, {"spending_limit_paise": True}):
+    for patch in ({"nope": 1}, {"overlay_enabled": "yes"}, {"low_balance_paise": -5}, {"spending_limit_paise": True}):
         with pytest.raises(core.GateError):
             core.save_settings(db, user, patch)
-    assert core.save_settings(db, user, {"spending_limit_paise": None, "ws_show_files": False})["ws_show_files"] is False
+    saved = core.save_settings(db, user, {"spending_limit_paise": None, "overlay_enabled": True})
+    assert saved["overlay_enabled"] is True and core.get_settings(db, user)["overlay_on_top"] is True
+
+
+def test_settings_from_older_versions_are_dropped(env):
+    db, _, _, user = env
+    db.execute("INSERT INTO settings(user_id, data) VALUES(?, ?)", (user, '{"ws_show_files": true, "notify_render_done": false}'))
+    s = core.get_settings(db, user)
+    assert "ws_show_files" not in s and s["notify_render_done"] is False and s["overlay_enabled"] is False
 
 
 def test_topup_is_idempotent(env):
@@ -320,6 +328,11 @@ def test_everything_touching_the_db_runs_on_the_event_loop(api):
         if hasattr(route, "dependant"):
             calls = [route.dependant.call] + [d.call for d in route.dependant.dependencies]
             assert all(inspect.iscoroutinefunction(c) for c in calls), route.path
+
+
+def test_upload_speed_test_counts_bytes_and_caps_size(api):
+    assert api.post("/speedtest", content=b"x" * 1000).json() == {"received": 1000}
+    assert api.post("/speedtest", content=b"x" * 2_000_001).status_code == 413
 
 
 def test_prod_refuses_to_start_without_a_real_provider_and_hides_dev_routes(tmp_path):

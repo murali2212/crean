@@ -40,7 +40,8 @@ class MockProvider:
 
         metrics = {"simulated": True, "gpu_model": f"Simulated GPU, {vram} GB", "gpu_util": wave(7, 20, 85),
                    "vram_used_gb": wave(11, 3, vram * 0.7), "vram_total_gb": vram, "cpu_util": wave(5, 10, 60),
-                   "ram_used_gb": wave(13, 6, 20), "ram_total_gb": 32}
+                   "ram_used_gb": wave(13, 6, 20), "ram_total_gb": 32, "gpu_temp_c": wave(17, 48, 71),
+                   "cpu_model": "Simulated 8-core CPU", "cpu_cores": 8}
         return {"state": state, "idle_seconds": max(0.0, idle), "gpu_busy": n["gpu_busy"], "address": None,
                 "metrics": metrics if state == "ready" else None}
 

@@ -1,8 +1,8 @@
-import { Activity as ActivityIcon, Play, Plus } from 'lucide-react'
+import { Activity as ActivityIcon, ExternalLink, Play, Square } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { type Activity, api, type CloudApp } from '../api'
 import { useStore } from '../store'
-import { ago, Chip, describe, Empty, Mono, rupees, Thumb } from '../ui'
+import { ago, Chip, describe, Empty, Mono, rupees } from '../ui'
 
 export function ActivityList({ projectId, limit = 8 }: { projectId?: string; limit?: number }) {
   const { s } = useStore()
@@ -25,76 +25,45 @@ export function ActivityList({ projectId, limit = 8 }: { projectId?: string; lim
   )
 }
 
-/** One app: what it is, what it costs, one button. */
+/** One app: what it is, what it costs, whether it is running, and Launch or Close. */
 export function AppTile({ app }: { app: CloudApp }) {
-  const { open, live } = useStore()
+  const { open, live, stopSession, confirm } = useStore()
   const [busy, setBusy] = useState(false)
-  const running = live?.app_id === app.id
+  const mine = live?.app_id === app.id ? live : null
   async function launch() {
     setBusy(true)
-    await open(app.id, running ? live?.project_id ?? undefined : undefined)
+    await open(app.id)
     setBusy(false)
+  }
+  async function close() {
+    if (await confirm({ title: `Close ${app.name}?`, body: 'Its work is saved, the cloud machine stops, and billing ends.', action: 'Save and stop' })) {
+      setBusy(true)
+      await stopSession()
+      setBusy(false)
+    }
   }
   return (
     <article className="card app">
-      <Mono name={app.name} />
+      <header className="app-head">
+        <Mono name={app.name} />
+        {mine && <Chip tone={mine.state === 'running' ? 'live' : 'warn'}>{mine.state === 'running' ? 'Running' : 'Starting'}</Chip>}
+      </header>
       <div>
         <h3>{app.name}</h3>
         <p>{app.description}</p>
       </div>
       <footer>
         <span className="num">{rupees(app.rate_paise_per_hour ?? 0)}<small> / hour</small></span>
-        <button className="primary" disabled={busy} onClick={launch}>
-          <Play size={14} /> {running ? 'Return' : busy ? 'Opening…' : 'Open'}
-        </button>
+        {mine ? (
+          <span className="actions" style={{ margin: 0 }}>
+            {window.desktop && mine.state === 'running' && <button className="icon" title="Show window" aria-label={`Show ${app.name} window`} onClick={() => window.desktop!.showAppWindow()}><ExternalLink size={15} /></button>}
+            <button disabled={busy} onClick={close}><Square size={13} /> Close</button>
+          </span>
+        ) : (
+          <button className="primary" disabled={busy} onClick={launch}><Play size={14} /> {busy ? 'Starting…' : 'Launch'}</button>
+        )}
       </footer>
     </article>
-  )
-}
-
-export function Home() {
-  const { s, go, open, live, app } = useStore()
-  const hour = new Date().getHours()
-  const recent = s.projects[0]
-  const recentApp = recent && app(recent.app_id)
-  const isOpen = recent && live?.project_id === recent.id
-
-  return (
-    <>
-      <header className="hello">
-        <h1>Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {s.me.name}</h1>
-        <p>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      </header>
-
-      {recent ? (
-        <article className="card continue">
-          <Thumb project={recent} app={recentApp} />
-          <div>
-            {isOpen ? <Chip tone="live">Open now</Chip> : <span className="label">Continue working</span>}
-            <h2>{recent.name}</h2>
-            <p>{recentApp?.name} · {recent.last_opened_at ? `opened ${ago(recent.last_opened_at).toLowerCase()}` : `created ${ago(recent.created_at).toLowerCase()}`}</p>
-            <div className="actions">
-              <button className="primary" onClick={() => open(recent.app_id, recent.id)}><Play size={14} /> {isOpen ? 'Return to workspace' : 'Open project'}</button>
-              <button className="ghost" onClick={() => go(`projects/${recent.id}`)}>Files</button>
-            </div>
-          </div>
-        </article>
-      ) : (
-        <div className="card">
-          <Empty icon={<Plus size={20} />} title="Start with a project" action={<button className="primary" onClick={() => go('projects/new')}>New project</button>}>
-            A project keeps your files and your app together, so it reopens in one click.
-          </Empty>
-        </div>
-      )}
-
-      <div className="row-head">
-        <h2>Open an app</h2>
-        <button className="ghost" onClick={() => go('apps')}>All apps</button>
-      </div>
-      <div className="grid apps">
-        {s.apps.filter((a) => a.status === 'available').map((a) => <AppTile key={a.id} app={a} />)}
-      </div>
-    </>
   )
 }
 
@@ -103,8 +72,8 @@ export function Applications() {
   const later = s.apps.filter((a) => a.status !== 'available')
   return (
     <>
-      <h1>Apps</h1>
-      <p className="lead">Each app runs on a cloud GPU sized for it. You pay by the minute, only while it is open.</p>
+      <h1>Applications</h1>
+      <p className="lead">Each app runs on a cloud GPU and opens in its own window, like any app on your PC. You pay by the minute, only while it is open.</p>
       <div className="grid apps">
         {s.apps.filter((a) => a.status === 'available').map((a) => <AppTile key={a.id} app={a} />)}
       </div>

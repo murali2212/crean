@@ -107,7 +107,7 @@ export function RenderTable({ renders, showProject = true }: { renders: Render[]
       </div>
       {shown && (
         <Modal title={shown.name} onClose={() => setDetail(null)}
-          footer={<button onClick={() => { setDetail(null); go(`drive/${hashPath(parentOf(shown.output))}`) }}>Open output folder</button>}>
+          footer={<button onClick={() => { setDetail(null); go(`storage/${hashPath(parentOf(shown.output))}`) }}>Open output folder</button>}>
           <dl className="facts">
             <dt>Status</dt><dd><Chip tone={TONE[shown.state]}>{LABEL[shown.state]}</Chip></dd>
             {shown.error && <><dt>Reason</dt><dd>{renderError(shown.error)}. Retry keeps the frames already done.</dd></>}

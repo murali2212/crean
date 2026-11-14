@@ -5,6 +5,7 @@ import { api, explain, type Settings as SettingsData, type WalletData } from '..
 import { FileBrowser } from '../FileBrowser'
 import { useStore } from '../store'
 import { bytes, dateTime, Empty, hashPath, Progress, RupeeInput, rupees, Toggle } from '../ui'
+import { LiveCost } from './Machine'
 
 export function Drive() {
   const { s, route, go } = useStore()
@@ -13,14 +14,14 @@ export function Drive() {
   return (
     <>
       <div className="row-head" style={{ marginTop: 0 }}>
-        <h1 style={{ margin: 0 }}>Drive</h1>
+        <h1 style={{ margin: 0 }}>Cloud Storage</h1>
         <div className="usage" style={{ margin: 0 }}>
-          <span className="num">{bytes(used_bytes)} of {bytes(quota_bytes)}</span>
+          <span className="num">{bytes(used_bytes)} used · {bytes(Math.max(0, quota_bytes - used_bytes))} free</span>
           <Progress value={used_bytes / quota_bytes} tone={used_bytes / quota_bytes > 0.9 ? 'bad' : undefined} />
         </div>
       </div>
       <p className="lead">Files here live in the cloud, not on this computer. Your cloud apps see the same files.</p>
-      <FileBrowser path={path} onPath={(p) => go(`drive/${hashPath(p)}`)} />
+      <FileBrowser path={path} onPath={(p) => go(`storage/${hashPath(p)}`)} />
     </>
   )
 }
@@ -49,7 +50,8 @@ export function Billing() {
 
   return (
     <>
-      <h1>Billing</h1>
+      <h1>Usage &amp; Billing</h1>
+      <LiveCost />
       <div className="card balance">
         <div>
           <span className="label">{low ? 'Credits are low' : 'Available credits'}</span>
@@ -107,10 +109,10 @@ export function Settings() {
       <h1>Settings</h1>
 
       <div className="card">
-        <h2>Workspace</h2>
-        <Toggle label="Show project files when an app opens" checked={st.ws_show_files} onChange={(v) => set({ ws_show_files: v })} />
-        <Toggle label="Show machine resources when an app opens" checked={st.ws_show_resources} onChange={(v) => set({ ws_show_resources: v })} />
-        <Toggle label="Ask before leaving an open app" hint="When off, leaving keeps the app running in the cloud." checked={st.ws_confirm_exit} onChange={(v) => set({ ws_confirm_exit: v })} />
+        <h2>Apps</h2>
+        <Toggle label="Ask before closing an app window" hint="When off, closing the window keeps the app running in the cloud." checked={st.ws_confirm_exit} onChange={(v) => set({ ws_confirm_exit: v })} />
+        <Toggle label="Floating performance overlay" hint="Shows GPU, CPU, RAM, network and cost over your apps. Off by default." checked={st.overlay_enabled} onChange={(v) => set({ overlay_enabled: v })} />
+        <Toggle label="Keep the overlay on top" checked={st.overlay_on_top} onChange={(v) => set({ overlay_on_top: v })} />
       </div>
 
       <div className="card">
@@ -131,7 +133,7 @@ export function Settings() {
         <h2>Storage</h2>
         <div className="row-setting">
           <span><strong className="num">{bytes(s.storage.used_bytes)} of {bytes(s.storage.quota_bytes)}</strong><small>Deleted files stay in the trash until you empty it.</small></span>
-          <button onClick={() => go('drive')}>Open Drive</button>
+          <button onClick={() => go('storage')}>Open Cloud Storage</button>
         </div>
         <div className="row-setting">
           <span><strong>Trash</strong><small className="num">{bytes(s.storage.trash_bytes)}</small></span>

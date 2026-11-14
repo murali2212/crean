@@ -128,6 +128,15 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
     async def speedtest(bytes: int = 1_000_000):
         return Response(os.urandom(max(1, min(bytes, 2_000_000))), media_type="application/octet-stream", headers={"cache-control": "no-store"})
 
+    @app.post("/speedtest")
+    async def speedtest_upload(request: Request):
+        received = 0
+        async for chunk in request.stream():
+            received += len(chunk)
+            if received > 2_000_000:
+                raise HTTPException(413)
+        return {"received": received}
+
     # ---- everything the shell needs, in one poll ------------------------------
 
     @app.get("/state")

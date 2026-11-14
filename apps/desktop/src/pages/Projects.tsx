@@ -166,7 +166,7 @@ export function ProjectDetail({ id }: { id: string }) {
           <p>{a?.name} · {bytes(p.size_bytes)}{isOpen && <Chip tone="live">Open now</Chip>}</p>
         </div>
         <Menu label="More" items={menu(p)} />
-        <button className="primary" onClick={() => open(p.app_id, p.id)}><Play size={14} /> {isOpen ? 'Return' : 'Open'}</button>
+        <button className="primary" onClick={() => open(p.app_id, p.id)}><Play size={14} /> {isOpen ? 'Show window' : 'Launch'}</button>
       </div>
       <div className="tabs" role="tablist">
         {TABS.map((t) => (

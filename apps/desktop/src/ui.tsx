@@ -82,7 +82,7 @@ export function describe(a: Activity, apps: CloudApp[]): string {
 // ---- pieces -------------------------------------------------------------------
 
 /** "DaVinci Resolve" -> "DR", "Blender" -> "Bl". */
-const abbr = (name: string) => {
+export const abbr = (name: string) => {
   const words = name.trim().split(/\s+/)
   return words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : name[0].toUpperCase() + (name[1] ?? '').toLowerCase()
 }

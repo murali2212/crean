@@ -20,7 +20,7 @@ type Ctx = {
   live: Session | null
   app: (id: string) => CloudApp | undefined
   project: (id: string | null) => Project | undefined
-  /** Open an app, alone or with a project. Reuses the running session when it is the same one. */
+  /** Launch an app, alone or with a project. It opens in its own window, never inside Cura. */
   open: (appId: string, projectId?: string) => Promise<void>
   stopSession: () => Promise<void>
 }
@@ -31,7 +31,7 @@ let seq = 0
 
 const parseRoute = () => {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
-  return parts.length ? parts : ['home']
+  return parts.length ? parts : ['overview']
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -66,7 +66,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const p = () => pingMs().then((ping) => setNet((n) => ({ ...n, ping })), () => setNet((n) => ({ ...n, ping: null })))
-    const m = () => downloadMbps().then((mbps) => setNet((n) => ({ ...n, mbps })), () => setNet((n) => ({ ...n, mbps: null })))
+    // Only a visible window measures speed, so a hidden tray panel never downloads test data.
+    const m = () => document.visibilityState === 'visible' && downloadMbps().then((mbps) => setNet((n) => ({ ...n, mbps })), () => setNet((n) => ({ ...n, mbps: null })))
     p()
     m()
     const a = setInterval(p, 5000)
@@ -126,7 +127,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const target = app(appId)
       if (!target || target.status !== 'available') return
       if (live) {
-        if (live.app_id === appId && (live.project_id ?? null) === (projectId ?? null)) return go('workspace')
+        if (live.app_id === appId && (live.project_id ?? null) === (projectId ?? null)) {
+          if (window.desktop && live.state === 'running') window.desktop.showAppWindow()
+          else toast(`${target.name} is ${live.state === 'running' ? 'already running' : 'starting'}.`)
+          return
+        }
         const ok = await confirm({
           title: `${app(live.app_id)?.name} is still running`,
           body: `One cloud app runs at a time. Save and stop it to open ${target.name}?`,
@@ -138,7 +143,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         await api('/sessions', { app_id: appId, project_id: projectId ?? null })
         await refresh()
-        go('workspace')
+        toast(window.desktop ? `Starting ${target.name}. It opens in its own window when ready.` : `Starting ${target.name} in the cloud.`)
       } catch (e) {
         if (e instanceof ApiError && e.message === 'insufficient_credits') {
           addCredits(`${target.name} needs at least ${rupees(Number(e.body?.need_paise))} in credits to start. That covers the first 15 minutes.`)
@@ -156,7 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return (
       <div className="boot">
         <div className="skeleton" style={{ width: 180, height: 22 }} />
-        <p>{offlineSince ? 'Can\'t reach the server. Retrying…' : 'Loading your workspace…'}</p>
+        <p>{offlineSince ? 'Can\'t reach the server. Retrying…' : 'Loading Cura…'}</p>
       </div>
     )
   }

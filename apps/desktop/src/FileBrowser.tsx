@@ -16,7 +16,6 @@ const kindOf = (name: string) => {
   return Object.keys(KINDS).find((k) => KINDS[k].includes(ext)) ?? 'other'
 }
 const ICONS: Record<string, typeof File> = { image: Image, video: Film, audio: Music, text: FileText, model: Box, other: File }
-const PROJECT_FOLDERS = ['Assets', 'Textures', 'Models', 'Videos', 'Audio', 'Exports']
 
 type Transfer = { id: number; name: string; progress: number; status: 'uploading' | 'verifying' | 'done' | 'moved' | 'kept' | 'failed'; note?: string }
 const STATUS: Record<Transfer['status'], string> = { uploading: 'Uploading', verifying: 'Verifying', done: 'In cloud', moved: 'Moved to cloud', kept: 'In cloud', failed: 'Failed' }
@@ -26,12 +25,11 @@ type Dialog =
   | { kind: 'mode'; files: File[] }
 let transferSeq = 0
 
-/** Browse, upload and manage files under `base`. Used by Cloud Drive, a project's Files tab, and the workspace sidebar. */
-export function FileBrowser({ base = '', path: controlled, onPath, compact, rootLabel = 'Drive' }: {
+/** Browse, upload and manage files under `base`. Used by Cloud Storage and a project's Files tab. */
+export function FileBrowser({ base = '', path: controlled, onPath, rootLabel = 'Drive' }: {
   base?: string
   path?: string
   onPath?: (p: string) => void
-  compact?: boolean
   rootLabel?: string
 }) {
   const { refresh, toast, confirm } = useStore()
@@ -42,7 +40,6 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Entry[] | null>(null)
-  const [recent, setRecent] = useState<Entry[] | null>(null)
   const [transfers, setTransfers] = useState<Transfer[]>([])
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [over, setOver] = useState(false)
@@ -59,7 +56,6 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
   }, [path])
   useEffect(() => {
     setEntries(null)
-    setRecent(null)
     load()
   }, [load])
 
@@ -71,8 +67,6 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
     )
     return () => clearTimeout(t)
   }, [query, base])
-
-  const showRecent = () => api<Entry[]>(`/drive/recent?path=${encodeURIComponent(base)}`).then(setRecent, () => setRecent([]))
 
   async function run(action: () => Promise<unknown>, done?: string) {
     try {
@@ -126,7 +120,6 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
   const openEntry = (e: Entry) => {
     if (e.is_dir) {
       setQuery('')
-      setRecent(null)
       setPath(e.path)
     } else setDialog({ kind: 'preview', e })
   }
@@ -144,15 +137,13 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
     { label: 'Delete', icon: <Trash2 size={14} />, onClick: () => remove(e), danger: true },
   ].filter((x) => x !== null)
 
-  // In the workspace sidebar the standard project folders are already listed as shortcuts above the files.
-  const shortcuts = compact && base && path === base
-  const rows = found ?? recent ?? (shortcuts ? entries?.filter((e) => !(e.is_dir && PROJECT_FOLDERS.includes(e.name))) ?? null : entries)
+  const rows = found ?? entries
   const crumbs = path.slice(base.length).split('/').filter(Boolean)
-  const flat = found !== null || recent !== null
+  const flat = found !== null
 
   return (
     <div
-      className={`files${compact ? ' compact' : ''}${over ? ' over' : ''}`}
+      className={`files${over ? ' over' : ''}`}
       onDragOver={(e) => {
         e.preventDefault()
         setOver(true)
@@ -162,7 +153,7 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
     >
       <div className="files-bar">
         <div className="crumbs">
-          <button onClick={() => { setQuery(''); setRecent(null); setPath(base) }}>{rootLabel}</button>
+          <button onClick={() => { setQuery(''); setPath(base) }}>{rootLabel}</button>
           {crumbs.map((c, i) => (
             <span key={i}>
               <ChevronRight size={13} />
@@ -175,31 +166,22 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
             <Search size={14} />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search files" />
           </label>
-          <button className={compact ? 'icon' : ''} onClick={() => setDialog({ kind: 'folder' })} title="New folder" aria-label="New folder">
-            <FolderPlus size={15} /> {!compact && 'New folder'}
+          <button onClick={() => setDialog({ kind: 'folder' })} title="New folder">
+            <FolderPlus size={15} /> New folder
           </button>
-          <button className={compact ? 'icon' : 'primary'} onClick={() => picker.current?.click()} title="Upload files" aria-label="Upload files">
-            <Upload size={15} /> {!compact && 'Upload'}
+          <button className="primary" onClick={() => picker.current?.click()} title="Upload files">
+            <Upload size={15} /> Upload
           </button>
           <input ref={picker} type="file" multiple hidden onChange={(e) => { choose(e.target.files); e.target.value = '' }} />
         </div>
       </div>
 
-      {compact && (
-        <div className="quick">
-          {base && PROJECT_FOLDERS.map((f) => (
-            <button key={f} className={path === join(base, f) && !flat ? 'on' : ''} onClick={() => { setQuery(''); setRecent(null); setPath(join(base, f)) }}>{f}</button>
-          ))}
-          <button className={recent !== null ? 'on' : ''} onClick={showRecent}>Recent Files</button>
-        </div>
-      )}
-
       {error && <p className="banner bad">{error}</p>}
       {rows === null ? (
         <div className="file-list">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 38 }} />)}</div>
       ) : rows.length === 0 ? (
-        <Empty icon={<CloudUpload size={22} />} title={found ? 'No files match' : recent ? 'No files yet' : 'This folder is empty'}>
-          {!flat && (shortcuts ? 'Drop files here, or pick a folder above.' : 'Drop files here or use Upload. They are stored in the cloud, not on this computer.')}
+        <Empty icon={<CloudUpload size={22} />} title={found ? 'No files match' : 'This folder is empty'}>
+          {!flat && 'Drop files here or use Upload. They are stored in the cloud, not on this computer.'}
         </Empty>
       ) : (
         <div className="file-list" role="list">
@@ -210,10 +192,10 @@ export function FileBrowser({ base = '', path: controlled, onPath, compact, root
                 <span className="file-name">
                   <Icon size={16} />
                   <span>{e.name}</span>
-                  {flat && !compact && <small>{parentOf(e.path)}</small>}
+                  {flat && <small>{parentOf(e.path)}</small>}
                 </span>
-                {!compact && <span>{e.is_dir ? '—' : bytes(e.size)}</span>}
-                {!compact && <span>{ago(e.modified)}</span>}
+                <span>{e.is_dir ? '—' : bytes(e.size)}</span>
+                <span>{ago(e.modified)}</span>
                 <Menu label={`Actions for ${e.name}`} items={menuFor(e)} />
               </div>
             )

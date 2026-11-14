@@ -8,7 +8,10 @@ class NodeStatus(TypedDict):
     idle_seconds: float  # node-reported; only used for the idle stop, never for billing
     gpu_busy: bool  # an export or render is running, so idle must not kill it
     address: str | None  # where the stream client connects once ready
-    metrics: dict | None  # GPU/CPU/RAM readings for the resource panel; {"simulated": True, ...} on the mock
+    # Live readings for the tray panel, overlay and Control Center. Display only, never billing.
+    # Keys: gpu_model, gpu_util, vram_used_gb, vram_total_gb, gpu_temp_c, cpu_model, cpu_cores, cpu_util,
+    # ram_used_gb, ram_total_gb, and simulated=True on the mock.
+    metrics: dict | None
 
 
 class Provider(Protocol):
