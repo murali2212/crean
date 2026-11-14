@@ -7,7 +7,7 @@ from .catalog import APP_BY_ID
 from .core import GateError
 
 PROJECT_FOLDERS = ("Assets", "Textures", "Models", "Videos", "Audio", "Exports")
-RENDER_PAISE_PER_FRAME = 40  # placeholder until real render costs are measured
+RENDER_PAISE_PER_FRAME = 80  # placeholder until real render costs are measured
 MAX_FRAMES = 10_000
 SIM_FPS, SIM_PREPARE_S = 2.0, 4  # speed of the simulated renderer in test mode
 LIVE_RENDER_SQL = "state IN ('queued', 'preparing', 'rendering')"
@@ -100,12 +100,29 @@ def duplicate_project(db, root, now, user_id, project_id):
 def delete_project(db, root, now, user_id, project_id):
     """Soft delete: the folder goes to the drive trash and render jobs still in flight are cancelled."""
     p = get_project(db, user_id, project_id)
-    if drive.resolve(root, p["folder"]).exists():
-        drive.trash(root, p["folder"])
+    entry = drive.trash(root, p["folder"]) if drive.resolve(root, p["folder"]).exists() else None
     with db:
+        if entry:
+            db.execute("INSERT INTO trash(user_id, entry, original, project_id, created_at) VALUES(?, ?, ?, ?, ?)",
+                       (user_id, entry, p["folder"], project_id, now))
         db.execute("UPDATE projects SET deleted_at=? WHERE id=?", (now, project_id))
         db.execute(f"UPDATE renders SET state='cancelled', ended_at=? WHERE project_id=? AND {LIVE_RENDER_SQL}", (now, project_id))
         core.audit(db, now, user_id, "project_deleted", project_id, name=p["name"])
+
+
+def restore_project(db, root, now, user_id, project_id):
+    """Undo a delete: bring the folder back from the trash and the project back into the list."""
+    p = db.execute("SELECT * FROM projects WHERE id=? AND user_id=? AND deleted_at IS NOT NULL", (project_id, user_id)).fetchone()
+    row = db.execute("SELECT entry FROM trash WHERE user_id=? AND project_id=?", (user_id, project_id)).fetchone()
+    if not p or not row:
+        raise GateError("not_restorable", 404)
+    if drive.resolve(root, p["folder"]).exists():
+        raise GateError("project_exists", 409)
+    drive.restore(root, row["entry"], p["folder"])
+    with db:
+        db.execute("DELETE FROM trash WHERE user_id=? AND entry=?", (user_id, row["entry"]))
+        db.execute("UPDATE projects SET deleted_at=NULL, updated_at=? WHERE id=?", (now, project_id))
+        core.audit(db, now, user_id, "project_restored", project_id, name=p["name"])
 
 
 def set_project_app(db, now, user_id, project_id, app_id):

@@ -7,7 +7,7 @@ from control import core, drive, work
 from control.app import create_app
 from control.providers.mock import MockProvider
 
-BLENDER_RATE = 3500  # paise per hour
+BLENDER_RATE = 6000  # paise per hour
 
 
 class Clock:
@@ -46,7 +46,7 @@ def test_launch_gate_refuses_without_credits_and_creates_no_node(env):
     core.credit(db, clock.t, broke, -core.TRIAL_PAISE, "usage", "drain")
     with pytest.raises(core.GateError) as e:
         core.launch(db, providers, clock.t, broke, "blender")
-    assert e.value.status == 402 and e.value.detail["need_paise"] == 875  # 15 min at Rs 35/h
+    assert e.value.status == 402 and e.value.detail["need_paise"] == 1500  # 15 min at Rs 60/h
     assert all(p.list_nodes() == [] for p in providers)
 
 
@@ -66,9 +66,9 @@ def test_meter_charges_only_from_ready_and_by_elapsed_time(env):
     assert core.balance(db, user) == core.TRIAL_PAISE  # booting is free
     run(db, providers, clock, 4)
     assert core.get_session(db, sid)["state"] == "running"
-    run(db, providers, clock, 1800)
-    assert core.get_session(db, sid)["charged_paise"] == BLENDER_RATE // 2
-    assert core.balance(db, user) == core.TRIAL_PAISE - BLENDER_RATE // 2
+    run(db, providers, clock, 900)
+    assert core.get_session(db, sid)["charged_paise"] == BLENDER_RATE // 4
+    assert core.balance(db, user) == core.TRIAL_PAISE - BLENDER_RATE // 4
 
 
 def test_auto_kill_at_zero_never_goes_negative_and_destroys_node(env):
@@ -116,8 +116,9 @@ def test_session_stops_after_5_minutes_without_the_app_but_not_mid_export(env):
 
 def test_spending_limit_blocks_launch_and_stops_a_running_session(env):
     db, providers, clock, user = env
-    core.save_settings(db, user, {"spending_limit_paise": 1000})
-    sid = boot(db, providers, clock, user)  # needs 875, limit 1000: allowed
+    core.credit(db, clock.t, user, 10000, "topup", "enough")  # money is not what stops it
+    core.save_settings(db, user, {"spending_limit_paise": 2000})
+    sid = boot(db, providers, clock, user)  # needs 1500, limit 2000: allowed
     run(db, providers, clock, 1800)  # 1750 spent, over the limit
     s = core.get_session(db, sid)
     assert (s["state"], s["stop_reason"]) == ("stopped", "limit")
@@ -129,7 +130,8 @@ def test_spending_limit_blocks_launch_and_stops_a_running_session(env):
 
 def test_settings_reject_unknown_keys_and_wrong_types(env):
     db, _, _, user = env
-    for patch in ({"nope": 1}, {"overlay_enabled": "yes"}, {"low_balance_paise": -5}, {"spending_limit_paise": True}):
+    for patch in ({"nope": 1}, {"overlay_enabled": "yes"}, {"low_balance_paise": -5}, {"spending_limit_paise": True},
+                  {"stream_quality": "ultra"}, {"keep_in_tray": 1}):
         with pytest.raises(core.GateError):
             core.save_settings(db, user, patch)
     saved = core.save_settings(db, user, {"spending_limit_paise": None, "overlay_enabled": True})
@@ -249,11 +251,11 @@ def test_project_lifecycle_keeps_folder_and_record_in_step(env, tmp_path):
 def test_render_job_charges_per_frame_and_fails_cleanly_when_credits_run_out(env, tmp_path):
     db, _, clock, user = env
     pid = work.create_project(db, tmp_path, clock.t, user, "Shot", "blender")
-    with pytest.raises(core.GateError) as e:  # 100 frames = Rs 40, trial is Rs 25
+    with pytest.raises(core.GateError) as e:  # 100 frames = Rs 80, trial is Rs 25
         work.submit_render(db, clock.t, user, pid, "final", 1, 100)
-    assert e.value.detail["need_paise"] == 4000
-    rid = work.submit_render(db, clock.t, user, pid, "preview", 1, 50)  # Rs 20
-    core.credit(db, clock.t, user, -1500, "usage", "spent-elsewhere")  # only Rs 10 left = 25 frames
+    assert e.value.detail["need_paise"] == 8000
+    rid = work.submit_render(db, clock.t, user, pid, "preview", 1, 25)  # Rs 20
+    core.credit(db, clock.t, user, -1700, "usage", "spent-elsewhere")  # only Rs 8 left = 10 frames
 
     def step(seconds):
         clock.t += seconds
@@ -263,7 +265,7 @@ def test_render_job_charges_per_frame_and_fails_cleanly_when_credits_run_out(env
     assert step(0)["state"] == "preparing"
     assert step(5)["state"] == "rendering"
     r = step(60)
-    assert (r["state"], r["error"], r["frames_done"]) == ("failed", "out_of_credits", 25)
+    assert (r["state"], r["error"], r["frames_done"]) == ("failed", "out_of_credits", 10)
     assert core.balance(db, user) == 0
     with pytest.raises(core.GateError):
         work.retry_render(db, clock.t, user, rid)  # still no credits
@@ -271,7 +273,7 @@ def test_render_job_charges_per_frame_and_fails_cleanly_when_credits_run_out(env
     work.retry_render(db, clock.t, user, rid)
     step(0), step(5)
     r = step(60)
-    assert (r["state"], r["frames_done"], r["charged_paise"]) == ("completed", 50, 2000)  # kept frames, charged once
+    assert (r["state"], r["frames_done"], r["charged_paise"]) == ("completed", 25, 2000)  # kept frames, charged once
 
 
 def test_render_waits_without_a_backend_and_can_be_cancelled(env, tmp_path):
@@ -293,7 +295,7 @@ def api(tmp_path):
 
 def test_api_session_and_topup_rules(api):
     assert api.post("/wallet/topup", json={"amount_paise": 12345, "idem_key": "abcdefgh"}).status_code == 422
-    assert api.post("/wallet/topup", json={"amount_paise": 2_000_000, "idem_key": "abcdefgh"}).status_code == 422
+    assert api.post("/wallet/topup", json={"amount_paise": 6_000_000, "idem_key": "abcdefgh"}).status_code == 422
     assert api.post("/wallet/topup", json={"amount_paise": 25000, "idem_key": "abcdefgh"}).json()["applied"] is True
     r = api.post("/sessions", json={"app_id": "blender"})
     assert r.status_code == 201 and r.json()["state"] == "starting"
@@ -328,6 +330,35 @@ def test_everything_touching_the_db_runs_on_the_event_loop(api):
         if hasattr(route, "dependant"):
             calls = [route.dependant.call] + [d.call for d in route.dependant.dependencies]
             assert all(inspect.iscoroutinefunction(c) for c in calls), route.path
+
+
+def test_delete_can_be_undone_for_files_and_projects(api):
+    pid = api.post("/projects", json={"name": "Film", "app_id": "blender"}).json()["id"]
+    api.put("/drive/file", params={"path": "notes.txt"}, content=b"hello")
+    undo = api.post("/drive/delete", json={"path": "notes.txt"}).json()["undo"]
+    api.put("/drive/file", params={"path": "notes.txt"}, content=b"new")  # the name is taken again meanwhile
+    assert api.post("/drive/restore", json={"entry": undo}).json()["name"] == "notes (2).txt"
+    assert api.post("/drive/restore", json={"entry": undo}).status_code == 404  # only once
+    assert api.post("/drive/restore", json={"entry": "../../etc"}).status_code in (400, 404)
+
+    assert api.post(f"/projects/{pid}/delete").status_code == 200
+    assert api.get("/state").json()["projects"] == []
+    assert api.post(f"/projects/{pid}/restore").status_code == 200
+    assert [p["name"] for p in api.get("/state").json()["projects"]] == ["Film"]
+    assert api.get("/drive", params={"path": "Projects/Film"}).status_code == 200
+
+    api.post(f"/projects/{pid}/delete")
+    api.post("/drive/empty-trash")
+    assert api.post(f"/projects/{pid}/restore").status_code == 404  # gone for good after emptying
+
+
+def test_new_settings_and_idle_readout(env):
+    db, providers, clock, user = env
+    s = core.save_settings(db, user, {"stream_quality": "sharp", "keep_in_tray": False})
+    assert (s["stream_quality"], s["keep_in_tray"]) == ("sharp", False)
+    sid = boot(db, providers, clock, user)
+    run(db, providers, clock, 60)
+    assert 60 <= core.view(db, providers, core.get_session(db, sid))["idle_seconds"] < 70
 
 
 def test_upload_speed_test_counts_bytes_and_caps_size(api):

@@ -9,9 +9,9 @@ def _app(id, name, category, description, version=None, requires=None, gpu_class
 
 
 APPS = [
-    _app("blender", "Blender", "3D Design", "Modelling, animation, sculpting and Cycles rendering.", "4.2 LTS", "16 GB GPU", "gpu-16", 3500, "available"),
-    _app("resolve", "DaVinci Resolve", "Video Production", "Editing, colour grading, effects and audio post.", "20", "24 GB GPU", "gpu-24", 4500, "available"),
-    _app("unreal", "Unreal Engine", "Game Development", "Real-time 3D engine and editor.", "5", "24 GB GPU", status="soon"),
+    _app("blender", "Blender", "3D Design", "Modelling, animation, sculpting and Cycles rendering.", "4.2", "16 GB GPU", "gpu-16", 6000, "available"),
+    _app("resolve", "DaVinci Resolve", "Video Production", "Editing, colour grading, effects and audio post.", "19", "24 GB GPU", "gpu-24", 7500, "available"),
+    _app("unreal", "Unreal Engine", "Game Development", "Real-time 3D engine and editor.", "5.4", "24 GB GPU", rate=9500, status="soon"),
     _app("maya", "Maya", "3D Design", "Character animation and modelling."),
     _app("c4d", "Cinema 4D", "3D Design", "Motion graphics and 3D design."),
     _app("unity", "Unity", "Game Development", "Cross-platform game engine."),

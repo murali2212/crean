@@ -74,6 +74,16 @@ CREATE TABLE IF NOT EXISTS renders (
   ended_at REAL
 );
 
+-- What the drive trash holds and where it came from, so a delete can be undone.
+CREATE TABLE IF NOT EXISTS trash (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  entry TEXT NOT NULL,           -- name inside the user's .trash folder
+  original TEXT NOT NULL,        -- path it was deleted from
+  project_id TEXT,               -- set when a whole project was deleted
+  created_at REAL NOT NULL,
+  PRIMARY KEY (user_id, entry)
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at REAL NOT NULL,

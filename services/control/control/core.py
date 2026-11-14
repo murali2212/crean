@@ -17,7 +17,7 @@ RECONNECT_GRACE_S = 5 * 60  # app closed or offline this long: save and stop
 LATENCY_BUDGET_MS = 40  # live sessions never go to a provider further away than this
 TRIAL_PAISE = 2500
 TOPUP_AMOUNTS = (10000, 25000, 50000, 100000)
-TOPUP_MIN, TOPUP_MAX = 5000, 1000000
+TOPUP_MIN, TOPUP_MAX = 5000, 5000000  # Rs 50 to Rs 50,000 per payment
 ACTIVE_SQL = "state IN ('starting', 'running')"
 # bool defaults are switches; the others are money in paise (None = off)
 SETTINGS_DEFAULTS = {
@@ -28,7 +28,10 @@ SETTINGS_DEFAULTS = {
     "ws_confirm_exit": True,  # ask "Save and stop / Keep running" when an app window is closed
     "overlay_enabled": False,  # floating performance overlay: off by default
     "overlay_on_top": True,
+    "keep_in_tray": True,  # closing the main window keeps Cura running in the tray
+    "stream_quality": "auto",
 }
+SETTINGS_CHOICES = {"stream_quality": ("auto", "sharp", "smooth")}
 
 
 class GateError(Exception):
@@ -113,7 +116,9 @@ def save_settings(db, user_id, patch):
     for key, value in patch.items():
         if key not in SETTINGS_DEFAULTS:
             raise GateError("unknown_setting", 422, key=key)
-        if isinstance(SETTINGS_DEFAULTS[key], bool):
+        if key in SETTINGS_CHOICES:
+            ok = value in SETTINGS_CHOICES[key]
+        elif isinstance(SETTINGS_DEFAULTS[key], bool):
             ok = isinstance(value, bool)
         else:
             ok = value is None or (type(value) is int and 0 <= value <= 10_000_000)
@@ -285,5 +290,6 @@ def view(db, providers, s):
     provider = _provider(providers, s["provider"])
     status = provider.status(s["node_id"]) if s["state"] in ("starting", "running") and s["node_id"] and provider else None
     out["step"] = status["state"] if status else None
+    out["idle_seconds"] = status["idle_seconds"] if status and status["state"] == "ready" else None
     out["metrics"] = status.get("metrics") if status else None
     return out

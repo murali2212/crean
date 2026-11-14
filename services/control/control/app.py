@@ -52,6 +52,10 @@ class MoveBody(BaseModel):
     dst: str = DrivePath
 
 
+class Undo(BaseModel):
+    entry: str = Field(min_length=1, max_length=300)
+
+
 class NewRender(BaseModel):
     project_id: str = Field(max_length=32)
     name: str = Name
@@ -229,6 +233,11 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
         work.delete_project(db, root_of(user_id), time.time(), user_id, project_id)
         return {"ok": True}
 
+    @app.post("/projects/{project_id}/restore")
+    async def restore_project(project_id: str, user_id: str = User):
+        work.restore_project(db, root_of(user_id), time.time(), user_id, project_id)
+        return {"ok": True}
+
     @app.post("/projects/{project_id}/app")
     async def set_project_app(project_id: str, body: AppChoice, user_id: str = User):
         work.set_project_app(db, time.time(), user_id, project_id, body.app_id)
@@ -290,12 +299,27 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
     @app.post("/drive/delete")
     async def drive_delete(body: PathBody, user_id: str = User):
         guard_project_folder(user_id, body.path)
-        drive.trash(root_of(user_id), body.path)
-        return {"ok": True}
+        entry = drive.trash(root_of(user_id), body.path)
+        with db:
+            db.execute("INSERT INTO trash(user_id, entry, original, created_at) VALUES(?, ?, ?, ?)",
+                       (user_id, entry, body.path.replace("\\", "/").strip("/"), time.time()))
+        return {"ok": True, "undo": entry}
+
+    @app.post("/drive/restore")
+    async def drive_restore(body: Undo, user_id: str = User):
+        row = db.execute("SELECT * FROM trash WHERE user_id=? AND entry=? AND project_id IS NULL", (user_id, body.entry)).fetchone()
+        if not row:
+            raise drive.DriveError(404, "not_found")
+        restored = drive.restore(root_of(user_id), row["entry"], row["original"])
+        with db:
+            db.execute("DELETE FROM trash WHERE user_id=? AND entry=?", (user_id, row["entry"]))
+        return restored
 
     @app.post("/drive/empty-trash")
     async def drive_empty_trash(user_id: str = User):
         drive.empty_trash(root_of(user_id))
+        with db:
+            db.execute("DELETE FROM trash WHERE user_id=?", (user_id,))
         return {"ok": True}
 
     # ---- renders ---------------------------------------------------------------

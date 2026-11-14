@@ -153,8 +153,25 @@ def trash(root, rel):
         raise DriveError(404, "not_found")
     bin_dir = root / ".trash"
     bin_dir.mkdir(exist_ok=True)
-    s.rename(bin_dir / f"{int(time.time() * 1000)}-{s.name}")
+    entry = f"{time.time_ns()}-{s.name}"
+    s.rename(bin_dir / entry)
     invalidate(root)
+    return entry
+
+
+def restore(root, entry, original):
+    """Undo a trash: put the item back where it was, as a numbered copy if that name is taken again."""
+    check_name(entry)
+    src = root / ".trash" / entry
+    if not src.exists():
+        raise DriveError(404, "not_found")
+    dst = resolve(root, original)
+    if not dst.parent.is_dir():
+        dst = root / dst.name  # its folder is gone too: restore to the top of the drive
+    dst = unique(dst)
+    src.rename(dst)
+    invalidate(root)
+    return globals()["entry"](root, dst)
 
 
 def empty_trash(root):
