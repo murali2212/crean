@@ -1,11 +1,11 @@
-import { Ban, FolderKanban, Info, Layers, Plus, RotateCcw } from 'lucide-react'
+import { Ban, Clock, Info, Plus, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { api, ApiError, explain, type Render } from '../api'
 import { useStore } from '../store'
-import { ago, Chip, dateTime, Empty, hashPath, Modal, parentOf, Progress, renderError, rupees } from '../ui'
+import { ago, Bar, Chip, dateTime, Dialog, EmptyState, hashPath, parentOf, renderError, rupees, type Tone } from '../ui'
 
-const TONE = { queued: 'neutral', preparing: 'warn', rendering: 'live', completed: 'good', failed: 'bad', cancelled: 'neutral' } as const
-const LABEL = { queued: 'Queued', preparing: 'Preparing', rendering: 'Rendering', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' } as const
+const TONE: Record<Render['state'], Tone> = { queued: 'neutral', preparing: 'warn', rendering: 'live', completed: 'ok', failed: 'bad', cancelled: 'neutral' }
+const LABEL: Record<Render['state'], string> = { queued: 'Queued', preparing: 'Preparing', rendering: 'Rendering', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' }
 const isActive = (r: Render) => r.state === 'queued' || r.state === 'preparing' || r.state === 'rendering'
 
 export function NewRender({ projectId, onClose }: { projectId?: string; onClose: () => void }) {
@@ -14,114 +14,133 @@ export function NewRender({ projectId, onClose }: { projectId?: string; onClose:
   const [project, setProject] = useState(projectId ?? candidates[0]?.id ?? '')
   const [name, setName] = useState('')
   const [start, setStart] = useState('1')
-  const [end, setEnd] = useState('120')
+  const [end, setEnd] = useState('240')
   const frames = Number(end) - Number(start) + 1
-  const estimate = frames * s.render_paise_per_frame
-  const valid = project && name.trim() && Number.isInteger(frames) && frames >= 1 && frames <= 10000
-  const short = valid && estimate > s.me.balance_paise
+  const perFrame = s.render_paise_per_frame
+  const estimate = frames * perFrame
+  const framesOk = start !== '' && end !== '' && Number.isInteger(frames) && frames >= 1 && frames <= 10000
+  const short = framesOk && estimate > s.me.balance_paise
+  const valid = project && name.trim() && framesOk && !short
 
   async function submit() {
     try {
       await api('/renders', { project_id: project, name: name.trim(), frame_start: Number(start), frame_end: Number(end) })
       await refresh()
-      toast(`Render "${name.trim()}" added to the queue.`)
+      toast(`"${name.trim()}" added to the render queue.`)
       onClose()
     } catch (e) {
-      if (e instanceof ApiError && e.message === 'insufficient_credits') {
-        onClose()
-        addCredits(`This render is estimated at ${rupees(Number(e.body?.need_paise))}. Your credits must cover the estimate before it is queued.`)
-      } else toast(explain(e), 'bad')
+      toast(e instanceof ApiError && e.message === 'insufficient_credits' ? `This render needs ${rupees(Number(e.body?.need_paise))} in credits.` : explain(e), 'bad')
     }
   }
 
   return (
-    <Modal title="New render" onClose={onClose}
-      footer={<><button onClick={onClose}>Cancel</button><button className="primary" disabled={!valid} onClick={submit}>Add to queue</button></>}>
+    <Dialog title="New render" onClose={onClose}
+      footer={<><button onClick={onClose}>Cancel</button>{short ? <button className="primary" onClick={() => { onClose(); addCredits() }}>Add credits</button> : <button className="primary" disabled={!valid} onClick={submit}>Start render</button>}</>}>
       {candidates.length === 0 ? (
-        <Empty icon={<FolderKanban size={20} />} title="Create a Blender project first">Background rendering works on Blender projects.</Empty>
+        <EmptyState title="Create a Blender project first">Background rendering works on Blender projects.</EmptyState>
       ) : (
         <>
           <label className="field">Project
-            <select value={project} onChange={(e) => setProject(e.target.value)}>
+            <select value={project} onChange={(e) => setProject(e.target.value)} style={{ width: '100%' }}>
               {candidates.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
           <label className="field">Render name
-            <input className="text" value={name} placeholder="e.g. final_v1" onChange={(e) => setName(e.target.value)} />
+            <input className="text" value={name} placeholder="e.g. Hero shot 4K master" onChange={(e) => setName(e.target.value)} />
           </label>
           <div className="pair">
-            <label className="field">First frame<input className="text" inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value.replace(/[^\d]/g, ''))} /></label>
-            <label className="field">Last frame<input className="text" inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value.replace(/[^\d]/g, ''))} /></label>
+            <label className="field">First frame<input className="text num" inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value.replace(/[^\d]/g, ''))} /></label>
+            <label className="field">Last frame<input className="text num" inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value.replace(/[^\d]/g, ''))} /></label>
           </div>
-          {valid ? (
-            <p className={`banner${short ? ' warn' : ''}`}>
-              {frames} {frames === 1 ? 'frame' : 'frames'} × {rupees(s.render_paise_per_frame)} = <strong>{rupees(estimate)}</strong> estimated. You are charged per finished frame.
-              {short && ` You have ${rupees(s.me.balance_paise)}.`}
-            </p>
-          ) : (
-            <p className="hint">Enter a name and a range of 1 to 10,000 frames to see the cost.</p>
-          )}
-          {s.me.test_mode && <p className="hint">Test mode: the render is simulated. Frames are counted and charged in test credits, but nothing is written to the output folder.</p>}
+          {framesOk ? (
+            <div className={`estimate${short ? ' bad' : ''}`}>
+              <div className="row" style={{ justifyContent: 'space-between' }}><span className="label" style={{ color: 'inherit' }}>Estimate</span><span className="num">{frames} × {rupees(perFrame)}</span></div>
+              <strong>{rupees(estimate)}</strong>
+              {short
+                ? <small style={{ color: 'inherit' }}>Not covered: your balance is {rupees(s.me.balance_paise)}. Add {rupees(estimate - s.me.balance_paise)} or render fewer frames.</small>
+                : <small>Charged per finished frame. Cancel any time and you pay only for frames already done.</small>}
+            </div>
+          ) : <p className="error">The range must cover 1 to 10,000 frames.</p>}
+          {s.me.test_mode && <p className="hint">Simulated: frames are counted and charged in test credits, but nothing is written to the output folder.</p>}
         </>
       )}
-    </Modal>
+    </Dialog>
   )
 }
 
 export function RenderTable({ renders, showProject = true }: { renders: Render[]; showProject?: boolean }) {
-  const { s, go, refresh, toast, project, app } = useStore()
+  const { s, go, refresh, toast, project, app, confirm, addCredits } = useStore()
   const [detail, setDetail] = useState<string | null>(null)
-  const act = async (r: Render, what: 'cancel' | 'retry') => {
+  const perFrame = s.render_paise_per_frame
+  async function cancel(r: Render) {
+    const ok = await confirm({
+      title: `Cancel "${r.name}"?`,
+      body: r.frames_done
+        ? `${r.frames_done} finished ${r.frames_done === 1 ? 'frame stays' : 'frames stay'} in Exports and you're charged ${rupees(r.frames_done * perFrame)} for them. You can retry later from frame ${r.frames_done + 1}.`
+        : 'Nothing has rendered yet, so nothing is charged.',
+      action: 'Cancel render',
+      cancel: 'Keep rendering',
+      danger: true,
+    })
+    if (ok) await act(r, 'cancel')
+  }
+  async function act(r: Render, what: 'cancel' | 'retry') {
     try {
       await api(`/renders/${r.id}/${what}`, {})
       await refresh()
+      if (what === 'retry') toast(`"${r.name}" is back in the queue. Finished frames are kept.`)
     } catch (e) {
-      toast(e instanceof ApiError && e.message === 'insufficient_credits' ? `Retrying needs ${rupees(Number(e.body?.need_paise))} in credits for the remaining frames.` : explain(e), 'bad')
+      if (e instanceof ApiError && e.message === 'insufficient_credits') {
+        toast(`Retrying needs ${rupees(Number(e.body?.need_paise))} for the remaining frames.`, 'bad', { label: 'Add credits', run: () => addCredits() })
+      } else toast(explain(e), 'bad')
     }
   }
   const shown = s.renders.find((r) => r.id === detail)
-  const shownProject = shown && project(shown.project_id)
 
   return (
     <>
-      <div className="table renders">
-        {renders.map((r) => (
-          <div className="tr" key={r.id}>
-            <span>
-              <strong>{r.name}</strong>
-              <small>{showProject ? `${project(r.project_id)?.name ?? 'Deleted project'} · ` : ''}{app('blender')?.name}</small>
-            </span>
-            <span>
-              <Progress value={r.frames_done / r.frames_total} tone={r.state === 'failed' ? 'bad' : undefined} />
-              <small>{r.frames_done} of {r.frames_total} frames</small>
-            </span>
-            <span><Chip tone={TONE[r.state]}>{LABEL[r.state]}</Chip></span>
-            <span title={`${rupees(r.est_paise)} estimated`}>{rupees(r.charged_paise)}</span>
-            <span className="row-actions">
-              {isActive(r) && <button className="icon" title="Cancel" aria-label={`Cancel ${r.name}`} onClick={() => act(r, 'cancel')}><Ban size={15} /></button>}
-              {(r.state === 'failed' || r.state === 'cancelled') && <button className="icon" title="Retry" aria-label={`Retry ${r.name}`} onClick={() => act(r, 'retry')}><RotateCcw size={15} /></button>}
-              <button className="icon" title="Details" aria-label={`Details for ${r.name}`} onClick={() => setDetail(r.id)}><Info size={15} /></button>
-            </span>
-          </div>
-        ))}
+      <div className="card glass table renders-table">
+        <div className="table-scroll">
+          <div className="tr th"><span>Render</span><span>Progress</span><span>Status</span><span>Cost</span><span>Started</span><span /></div>
+          {renders.map((r) => (
+            <div className="tr" key={r.id}>
+              <span><strong>{r.name}</strong><small>{showProject ? `${project(r.project_id)?.name ?? 'Deleted project'} · ` : ''}{app('blender')?.name} {app('blender')?.version}</small></span>
+              <span>
+                <Bar value={r.frames_done / r.frames_total} striped={r.state === 'rendering'} tone={r.state === 'failed' ? 'bad' : r.state === 'completed' ? 'ink' : undefined} label={`${r.name} progress`} />
+                <small className="num">{r.frames_done} / {r.frames_total} frames</small>
+              </span>
+              <span><Chip tone={TONE[r.state]}>{LABEL[r.state]}</Chip></span>
+              <span className="money"><span>{rupees(r.charged_paise)}</span><small>of {rupees(r.est_paise)}</small></span>
+              <span><small className="num">{r.started_at ? ago(r.started_at) : 'Not yet'}</small></span>
+              <span className="row-actions">
+                {isActive(r) && <button className="icon small plain" title="Cancel" aria-label={`Cancel ${r.name}`} onClick={() => cancel(r)}><Ban size={17} /></button>}
+                {(r.state === 'failed' || r.state === 'cancelled') && <button className="icon small plain" title="Retry" aria-label={`Retry ${r.name}`} onClick={() => act(r, 'retry')}><RotateCcw size={17} /></button>}
+                <button className="icon small plain" title="Details" aria-label={`Details for ${r.name}`} onClick={() => setDetail(r.id)}><Info size={17} /></button>
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
       {shown && (
-        <Modal title={shown.name} onClose={() => setDetail(null)}
-          footer={<button onClick={() => { setDetail(null); go(`storage/${hashPath(parentOf(shown.output))}`) }}>Open output folder</button>}>
+        <Dialog title={<>{shown.name}</>} onClose={() => setDetail(null)}
+          footer={<>
+            <button onClick={() => { setDetail(null); go(`drive/${hashPath(parentOf(shown.output))}`) }}>Open output folder</button>
+            {(shown.state === 'failed' || shown.state === 'cancelled') && <button className="primary" onClick={() => { setDetail(null); act(shown, 'retry') }}>Retry</button>}
+          </>}>
+          <div style={{ marginBottom: 14 }}><Chip tone={TONE[shown.state]}>{LABEL[shown.state]}</Chip></div>
+          {shown.error && <div className="reason"><strong>Why it failed:</strong> {renderError(shown.error)}. Retry keeps the {shown.frames_done} finished {shown.frames_done === 1 ? 'frame' : 'frames'} and renders the rest.</div>}
           <dl className="facts">
-            <dt>Status</dt><dd><Chip tone={TONE[shown.state]}>{LABEL[shown.state]}</Chip></dd>
-            {shown.error && <><dt>Reason</dt><dd>{renderError(shown.error)}. Retry keeps the frames already done.</dd></>}
-            <dt>Project</dt><dd>{shownProject?.name ?? 'Deleted project'}</dd>
+            <dt>Project</dt><dd>{project(shown.project_id)?.name ?? 'Deleted project'}</dd>
             <dt>Application</dt><dd>{app('blender')?.name} {app('blender')?.version}</dd>
-            <dt>Frames</dt><dd>{shown.frames_done} of {shown.frames_total}</dd>
-            <dt>Cost</dt><dd>{rupees(shown.charged_paise)} charged · {rupees(shown.est_paise)} estimated</dd>
-            <dt>Queued</dt><dd>{dateTime(shown.created_at)}</dd>
-            {shown.started_at && <><dt>Started</dt><dd>{dateTime(shown.started_at)}</dd></>}
-            {shown.ended_at && <><dt>Ended</dt><dd>{dateTime(shown.ended_at)}</dd></>}
-            <dt>Output</dt><dd>{shown.output}</dd>
+            <dt>Frames</dt><dd className="num">{shown.frames_done} of {shown.frames_total}</dd>
+            <dt>Cost</dt><dd className="num">{rupees(shown.charged_paise)} of {rupees(shown.est_paise)}</dd>
+            <dt>Queued</dt><dd className="num">{dateTime(shown.created_at)}</dd>
+            {shown.started_at && <><dt>Started</dt><dd className="num">{dateTime(shown.started_at)}</dd></>}
+            {shown.ended_at && <><dt>Ended</dt><dd className="num">{dateTime(shown.ended_at)}</dd></>}
+            <dt>Output</dt><dd className="num">{shown.output.replace(/^Projects\//, '').replace(/\//g, ' / ')}</dd>
           </dl>
-          {s.me.test_mode && <p className="hint">Test mode: this job is simulated, so the output folder stays empty.</p>}
-        </Modal>
+          {s.me.test_mode && <p className="hint">Simulated render: the output folder stays empty in this build.</p>}
+        </Dialog>
       )}
     </>
   )
@@ -130,17 +149,23 @@ export function RenderTable({ renders, showProject = true }: { renders: Render[]
 export function Renders() {
   const { s } = useStore()
   const [creating, setCreating] = useState(false)
-  // In-flight jobs first, then history, newest first within each.
-  const jobs = [...s.renders.filter(isActive), ...s.renders.filter((r) => !isActive(r))]
+  const active = s.renders.filter(isActive)
+  const history = s.renders.filter((r) => !isActive(r))
   return (
     <>
-      <div className="row-head" style={{ marginTop: 0 }}>
-        <h1 style={{ margin: 0 }}>Renders</h1>
-        <button className="primary" onClick={() => setCreating(true)}><Plus size={15} /> New render</button>
+      <div className="section-head" style={{ marginTop: 0 }}>
+        <p className="lead" style={{ margin: 0 }}>Renders run on their own cloud machines, separate from any app you have open. Keep working, or close Cura; they carry on.</p>
+        <button className="primary" onClick={() => setCreating(true)}><Plus size={18} /> New render</button>
       </div>
-      <p className="lead">Renders run on their own machines, so you can keep working or close the app.</p>
-      {!s.me.test_mode && <p className="banner warn">Render machines are not connected yet. Jobs wait in the queue until they are.</p>}
-      {jobs.length ? <RenderTable renders={jobs} /> : <Empty icon={<Layers size={20} />} title="No renders yet">Start one from a Blender project.</Empty>}
+      {!s.me.test_mode && <div className="banner warn"><span>Render machines are not built yet. Jobs wait in the queue until they are.</span></div>}
+      <div className="section-head"><h2>In progress</h2>{active.length > 0 && <span className="label">{active.length} {active.length === 1 ? 'job' : 'jobs'}</span>}</div>
+      {active.length ? <RenderTable renders={active} /> : (
+        <div className="card glass"><EmptyState title="Nothing rendering" action={<button className="primary" onClick={() => setCreating(true)}>New render</button>}>Start a render and it will run here while you keep working.</EmptyState></div>
+      )}
+      <div className="section-head"><h2>History</h2></div>
+      {history.length ? <RenderTable renders={history} /> : (
+        <div className="card glass"><EmptyState icon={<Clock size={24} />} title="No finished renders yet">Completed, failed and cancelled renders are kept here.</EmptyState></div>
+      )}
       {creating && <NewRender onClose={() => setCreating(false)} />}
     </>
   )

@@ -1,228 +1,340 @@
-import { Cpu, ExternalLink, HardDrive, Play, RefreshCw, Square, Wifi } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { type Metrics, pingMs, type Session, uploadMbps, downloadMbps } from '../api'
+import { Activity, AppWindow as AppWindowIcon, Cpu, ExternalLink, Gauge, HardDrive, LayoutGrid, RefreshCw, Square, Wallet, Wifi } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import brand from '../../../../brand/brand.json'
+import icon from '../../../../brand/icon.png'
+import { api, downloadMbps, type Entry, explain, pingMs, type Session, type Settings, uploadMbps, type WalletData } from '../api'
 import { Tick } from '../Shell'
 import { useStore } from '../store'
-import { ago, bytes, Chip, clock, Empty, Mono, Progress, rupees, Thumb } from '../ui'
-import { AppTile } from './Home'
+import { AppIcon, Bar, bytes, Chip, clock, dateTime, EmptyState, Meter, rupees, rupeesShort, runway, type Tone } from '../ui'
 
 export const ENDED: Record<string, string> = {
-  user: 'You stopped the session.',
-  balance: 'Your credits ran out, so the session was saved and stopped.',
-  idle: 'There was no activity for 20 minutes, so the session was saved and stopped.',
-  limit: 'Your monthly spending limit was reached, so the session was saved and stopped.',
-  disconnected: 'Cura was closed or offline for 5 minutes, so the session was saved and stopped.',
+  user: 'You stopped it.',
+  balance: 'Your credits ran out, so it was saved and stopped.',
+  idle: 'There was no input for 20 minutes, so it was saved and stopped.',
+  limit: 'Your monthly spending limit was reached, so it was saved and stopped.',
+  disconnected: 'Cura was offline for 5 minutes, so it was saved and stopped.',
 }
-const STEP = { provisioning: 'Finding a cloud machine', verifying: 'Checking the machine', preparing: 'Starting the app', ready: 'Opening its window' } as const
 
 export function endedText(s: Session) {
   if (s.state !== 'failed') return ENDED[s.stop_reason ?? ''] ?? 'The session has ended.'
-  return s.started_at ? 'The cloud machine stopped unexpectedly. You pay only for the time it was confirmed running.' : 'The cloud machine could not start. You were not charged for it.'
+  return s.started_at ? 'The cloud machine stopped unexpectedly. You pay only for the time it was confirmed running.' : 'The cloud machine could not start. You were not charged.'
 }
 
-/** Connection state as the user should read it. "Simulated" until a real stream exists. */
-export function useConnection(): { label: string; tone: 'good' | 'warn' | 'bad' | 'neutral' } {
+/** Connection state as the user should read it. "Simulated session" until a real stream exists. */
+export function useConnection(): { label: string; tone: Tone } {
   const { s, live, offlineSince } = useStore()
   if (offlineSince) return Date.now() - offlineSince > 10000 ? { label: 'Connection lost', tone: 'bad' } : { label: 'Reconnecting', tone: 'warn' }
-  if (!live) return { label: 'Online', tone: 'good' }
+  if (!live) return { label: 'Online', tone: 'ok' }
   if (live.state === 'starting') return { label: 'Connecting', tone: 'warn' }
-  return s.me.test_mode ? { label: 'Simulated session', tone: 'neutral' } : { label: 'Connected', tone: 'good' }
+  return s.me.test_mode ? { label: 'Simulated session', tone: 'neutral' } : { label: 'Streamed by Cura · 60 fps', tone: 'ok' }
 }
 
-export function Meter({ label, value, max, unit, percent }: { label: string; value: number; max?: number; unit?: string; percent?: boolean }) {
-  const fraction = percent ? value / 100 : max ? value / max : 0
+/** Keeps the last minute of a reading so it can be drawn as a small live graph. */
+function useHistory(value: number | undefined, size = 30) {
+  const [points, setPoints] = useState<number[]>([])
+  const last = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (value === undefined || value === last.current) return
+    last.current = value
+    setPoints((p) => [...p.slice(-(size - 1)), value])
+  }, [value, size])
+  return points
+}
+
+function Spark({ points, max = 100, label }: { points: number[]; max?: number; label: string }) {
+  if (points.length < 2) return <div className="spark" aria-hidden />
+  const w = 300
+  const h = 70
+  const xy = points.map((v, i) => `${(i / (points.length - 1)) * w},${h - (Math.min(v, max) / max) * (h - 6) - 3}`)
   return (
-    <div className="meter-row">
-      <span>{label}</span>
-      <strong>{percent ? `${Math.round(value)}%` : `${value.toFixed(1)}${max ? ` / ${max}` : ''} ${unit ?? ''}`}</strong>
-      <Progress value={fraction} tone={fraction > 0.9 ? 'bad' : fraction > 0.75 ? 'warn' : undefined} />
+    <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={label}>
+      <defs><linearGradient id="sparkfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#f0501a" stopOpacity="0.35" /><stop offset="1" stopColor="#f0501a" stopOpacity="0" /></linearGradient></defs>
+      <polygon points={`0,${h} ${xy.join(' ')} ${w},${h}`} fill="url(#sparkfill)" />
+      <polyline points={xy.join(' ')} fill="none" stroke="#ff7a2e" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+const SECTIONS = [
+  { id: 'overview', label: 'Overview', icon: Gauge },
+  { id: 'resources', label: 'Resources', icon: Cpu },
+  { id: 'network', label: 'Network', icon: Wifi },
+  { id: 'applications', label: 'Applications', icon: LayoutGrid },
+  { id: 'storage', label: 'Cloud Storage', icon: HardDrive },
+  { id: 'usage', label: 'Usage & Billing', icon: Wallet },
+] as const
+
+/** A separate desktop window for watching and managing the cloud machine. Never hosts an app. */
+export function ControlCenter() {
+  const { route, go } = useStore()
+  const section = SECTIONS.find((x) => x.id === route[1]) ?? SECTIONS[0]
+  const openCura = () => (window.desktop ? window.desktop.openMain('home') : go('home'))
+  useEffect(() => {
+    document.title = `${brand.name} Control Center`
+    document.body.style.background = '#121314'
+    return () => {
+      document.title = brand.name
+      document.body.style.background = ''
+    }
+  }, [])
+  return (
+    <div className="cc dark" style={{ background: 'var(--dark)' }}>
+      <nav className="cc-nav" aria-label="Control Center">
+        <div className="logo"><img src={icon} alt="" style={{ width: 38, height: 38, borderRadius: 12 }} /><div className="hide-collapsed"><strong>{brand.name}</strong><span className="label">Control Center</span></div></div>
+        {SECTIONS.map((x) => (
+          <button key={x.id} className={x.id === section.id ? 'on' : ''} onClick={() => go(`control/${x.id}`)} aria-current={x.id === section.id ? 'page' : undefined} title={x.label}>
+            <x.icon size={19} /><span className="hide-collapsed">{x.label}</span>
+          </button>
+        ))}
+        <span className="grow" />
+        <button onClick={openCura} title={`Open ${brand.name}`}><AppWindowIcon size={19} /><span className="hide-collapsed">Open {brand.name}</span></button>
+      </nav>
+      <main className="cc-main">
+        <div key={section.id} className="page-enter">
+          <h1>{section.label}</h1>
+          {section.id === 'overview' && <CCOverview />}
+          {section.id === 'resources' && <CCResources />}
+          {section.id === 'network' && <CCNetwork />}
+          {section.id === 'applications' && <CCApplications />}
+          {section.id === 'storage' && <CCStorage />}
+          {section.id === 'usage' && <CCUsage />}
+        </div>
+      </main>
     </div>
   )
 }
 
-/** The live session: duration, rate, cost, credits. Used on Overview and Usage & Billing. */
-export function LiveCost() {
-  const { live, app } = useStore()
-  if (!live || live.state !== 'running' || !live.started_at) return null
+export function SessionFigures() {
+  const { live } = useStore()
+  if (!live) return null
   return (
-    <div className="card figures">
-      <span><small>{app(live.app_id)?.name} running</small><strong className="num"><Tick from={live.started_at} /></strong></span>
-      <span><small>Hourly price</small><strong className="num">{rupees(live.rate_paise_per_hour)}</strong></span>
-      <span><small>Cost so far</small><strong className="num">{rupees(live.charged_paise)}</strong></span>
-      <span><small>Credits left</small><strong className="num">about {live.minutes_left} min</strong></span>
+    <div className="figures">
+      <div className="figure"><span className="label">Session</span><strong>{live.state === 'running' && live.started_at ? <Tick from={live.started_at} /> : 'Starting'}</strong></div>
+      <div className="figure"><span className="label">Cost so far</span><strong style={{ color: '#ff9a5c' }}>{rupees(live.charged_paise)}</strong></div>
+      <div className="figure"><span className="label">Rate</span><strong>{rupeesShort(live.rate_paise_per_hour)}/h</strong></div>
+      <div className="figure"><span className="label">Credit left</span><strong>{runway(live.minutes_left * live.rate_paise_per_hour / 60, live.rate_paise_per_hour)}</strong></div>
     </div>
   )
 }
 
-function RunningApp({ live }: { live: Session }) {
-  const { s, app, project, stopSession, confirm } = useStore()
-  const a = app(live.app_id)
+function CCOverview() {
+  const { s, live, app, project, showApp, stopSession, confirm, open } = useStore()
   const conn = useConnection()
-  const running = live.state === 'running'
+  const last = s.session
+  if (!live) {
+    return (
+      <>
+        {last?.ended_at && <div className="card" style={{ marginBottom: 16 }}><strong>{app(last.app_id)?.name} session ended.</strong> <span className="muted">{endedText(last)} {last.started_at && `It ran ${clock(last.ended_at - last.started_at)} and cost ${rupees(last.charged_paise)}.`}</span></div>}
+        <div className="card">
+          <EmptyState title="No cloud machine is running" action={s.apps.filter((a) => a.status === 'available').map((a) => <button key={a.id} className="primary" onClick={() => open(a.id)}>Open {a.name}</button>)}>
+            Open an app and it appears on your desktop as its own window. This window shows what the machine behind it is doing.
+          </EmptyState>
+        </div>
+      </>
+    )
+  }
+  const a = app(live.app_id)
   const close = async () => {
-    if (await confirm({ title: `Close ${a?.name}?`, body: 'Its work is saved, the cloud machine stops, and billing ends.', action: 'Save and stop' })) stopSession()
+    if (await confirm({ title: `Save and stop ${a?.name}?`, body: 'Your work is saved, the cloud machine stops, and billing ends.', action: 'Save and stop' })) stopSession()
   }
   return (
-    <article className="card running">
-      <Mono name={a?.name ?? '?'} size={48} />
-      <div className="grow">
-        <h2>{a?.name}{live.project_id && <small> · {project(live.project_id)?.name ?? 'Deleted project'}</small>}</h2>
-        <p>
-          <Chip tone={running ? 'live' : 'warn'}>{running ? 'Running' : STEP[live.step ?? 'provisioning']}</Chip>
-          <Chip tone={conn.tone}>{conn.label}</Chip>
-          {live.metrics && <span className="hint-inline">{live.metrics.gpu_model} · India</span>}
-        </p>
-      </div>
-      <div className="actions" style={{ margin: 0 }}>
-        {window.desktop && running && <button onClick={() => window.desktop!.showAppWindow()}><ExternalLink size={14} /> Show window</button>}
-        <button onClick={close}><Square size={13} /> Close</button>
-      </div>
-      {s.me.test_mode && running && <p className="hint full">Test mode: the cloud machine is simulated. In the desktop app, {a?.name} has its own window; streaming the real app into it comes with the cloud provider setup.</p>}
-    </article>
-  )
-}
-
-export function Overview() {
-  const { s, go, open, live, app } = useStore()
-  const recent = s.projects[0]
-  const last = s.session
-  const justEnded = last && !live && last.ended_at && Date.now() / 1000 - last.ended_at < 180 ? last : null
-  const hour = new Date().getHours()
-
-  return (
-    <>
-      <header className="hello">
-        <h1>Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {s.me.name}</h1>
-        <p>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      </header>
-
-      {justEnded && <p className="banner">{app(justEnded.app_id)?.name}: {endedText(justEnded)}{justEnded.charged_paise > 0 && ` It cost ${rupees(justEnded.charged_paise)}.`}</p>}
-
-      <div className="row-head" style={{ marginTop: 0 }}><h2>Running applications</h2></div>
-      {live ? (
-        <>
-          <RunningApp live={live} />
-          <LiveCost />
-        </>
-      ) : (
-        <>
-          <div className="card"><Empty title="No cloud machine is running">Launch an app and it opens in its own window, running on a cloud GPU. Cura keeps working in the background.</Empty></div>
-          <div className="grid apps" style={{ marginTop: 14 }}>
-            {s.apps.filter((a) => a.status === 'available').map((a) => <AppTile key={a.id} app={a} />)}
+    <div className="grid">
+      <SessionFigures />
+      <div className="two">
+        <article className="card">
+          <span className="label">Active machine</span>
+          <dl className="facts" style={{ marginTop: 12 }}>
+            <dt>GPU</dt><dd>{live.metrics?.gpu_model ?? 'Being prepared'}</dd>
+            <dt>Region</dt><dd>India, chosen automatically</dd>
+            <dt>Connection</dt><dd><Chip tone={conn.tone}>{conn.label}</Chip></dd>
+          </dl>
+          {s.me.test_mode && <p className="hint">Simulated machine. Readings and the stream are not real in this build.</p>}
+        </article>
+        <article className="card">
+          <span className="label">Running applications</span>
+          <div className="list-row" style={{ marginTop: 6 }}>
+            <AppIcon app={a} size={46} />
+            <span><strong>{a?.name} {a?.version}</strong><small>{live.project_id ? project(live.project_id)?.name ?? 'Deleted project' : 'No project'}</small></span>
+            <Chip tone={live.state === 'running' ? 'live' : 'warn'}>{live.state === 'running' ? 'Running' : 'Starting'}</Chip>
           </div>
-        </>
-      )}
-
-      {recent && (
-        <>
-          <div className="row-head"><h2>Continue working</h2></div>
-          <article className="card continue">
-            <Thumb project={recent} app={app(recent.app_id)} />
-            <div>
-              <h2>{recent.name}</h2>
-              <p>{app(recent.app_id)?.name} · {recent.last_opened_at ? `opened ${ago(recent.last_opened_at).toLowerCase()}` : `created ${ago(recent.created_at).toLowerCase()}`}</p>
-              <div className="actions">
-                <button className="primary" onClick={() => open(recent.app_id, recent.id)}><Play size={14} /> Launch</button>
-                <button className="ghost" onClick={() => go(`projects/${recent.id}`)}>Files</button>
-              </div>
-            </div>
-          </article>
-        </>
-      )}
-    </>
+          <div className="actions">
+            <button className="primary" disabled={live.state !== 'running'} onClick={showApp}><ExternalLink size={16} /> Show window</button>
+            <button className="danger" onClick={close}><Square size={14} /> Save and stop</button>
+          </div>
+        </article>
+      </div>
+    </div>
   )
 }
 
-export function Resources() {
+function CCResources() {
   const { s, live } = useStore()
-  const m: Metrics | null = live?.metrics ?? null
+  const m = live?.metrics ?? null
+  const gpu = useHistory(m?.gpu_util)
+  const cpu = useHistory(m?.cpu_util)
   const { used_bytes, quota_bytes } = s.storage
   return (
     <>
-      <h1>Resources</h1>
-      {m ? (
-        <p className="lead">The cloud machine running {useStore().app(live!.app_id)?.name}. {m.simulated && <Chip>Simulated readings</Chip>}</p>
-      ) : (
-        <p className="lead">Readings appear while a cloud app is running.</p>
-      )}
-      <div className="grid two-col">
-        <div className="card">
+      {m?.simulated && <p style={{ marginBottom: 14 }}><Chip tone="warn">Readings are simulated</Chip></p>}
+      <div className="two">
+        <article className="card">
           <span className="label">GPU</span>
           {m ? (
             <>
-              <h3>{m.gpu_model}</h3>
+              <h3 style={{ margin: '8px 0 4px' }}>{m.gpu_model}</h3>
+              <Spark points={gpu} label="GPU utilisation over the last minute" />
               <Meter label="Utilisation" value={m.gpu_util} percent />
               <Meter label="VRAM" value={m.vram_used_gb} max={m.vram_total_gb} unit="GB" />
-              <div className="meter-row"><span>Temperature</span><strong>{Math.round(m.gpu_temp_c)} °C</strong></div>
+              <div className="meter"><span>Temperature</span><strong>{Math.round(m.gpu_temp_c)} °C</strong></div>
             </>
-          ) : <Empty icon={<Cpu size={20} />} title="No machine running" />}
-        </div>
-        <div className="card">
+          ) : <EmptyState title="No machine running">Readings appear while a cloud app is open.</EmptyState>}
+        </article>
+        <article className="card">
           <span className="label">CPU</span>
           {m ? (
             <>
-              <h3>{m.cpu_model}</h3>
-              <div className="meter-row"><span>Cores</span><strong>{m.cpu_cores}</strong></div>
+              <h3 style={{ margin: '8px 0 4px' }}>{m.cpu_model} · {m.cpu_cores} cores</h3>
+              <Spark points={cpu} label="CPU utilisation over the last minute" />
               <Meter label="Utilisation" value={m.cpu_util} percent />
+              <Meter label="RAM" value={m.ram_used_gb} max={m.ram_total_gb} unit="GB" />
             </>
-          ) : <Empty icon={<Cpu size={20} />} title="No machine running" />}
-        </div>
-        <div className="card">
-          <span className="label">Memory</span>
-          {m ? <Meter label="RAM" value={m.ram_used_gb} max={m.ram_total_gb} unit="GB" /> : <Empty title="No machine running" />}
-        </div>
-        <div className="card">
+          ) : <EmptyState title="No machine running" />}
+        </article>
+        <article className="card">
           <span className="label">Cloud storage</span>
-          <h3 className="num">{bytes(used_bytes)} of {bytes(quota_bytes)}</h3>
-          <Progress value={used_bytes / quota_bytes} />
+          <h3 className="num" style={{ margin: '8px 0 12px' }}>{bytes(used_bytes)} of {bytes(quota_bytes)}</h3>
+          <Bar value={Math.max(used_bytes / quota_bytes, 0.02)} label="Storage used" />
           <p className="hint">{bytes(Math.max(0, quota_bytes - used_bytes))} free</p>
-        </div>
+        </article>
       </div>
     </>
   )
 }
 
-export function Network() {
-  const { net } = useStore()
+function CCNetwork() {
+  const { s, net, refresh, toast } = useStore()
   const conn = useConnection()
-  const [test, setTest] = useState<{ ping: number | null; down: number | null; up: number | null; at: number } | null>(null)
+  const [test, setTest] = useState<{ ping: number | null; down: number | null; up: number | null } | null>(null)
   const [busy, setBusy] = useState(false)
   async function run() {
     setBusy(true)
     const safe = (p: Promise<number>) => p.then((v) => v, () => null)
-    const ping = await safe(pingMs())
-    const down = await safe(downloadMbps(2_000_000))
-    const up = await safe(uploadMbps())
-    setTest({ ping, down, up, at: Date.now() / 1000 })
+    setTest({ ping: await safe(pingMs()), down: await safe(downloadMbps(2_000_000)), up: await safe(uploadMbps()) })
     setBusy(false)
   }
   useEffect(() => {
     run()
   }, [])
-  const mbps = (v: number | null) => (v === null ? '—' : `${v >= 100 ? Math.round(v) : v.toFixed(1)} Mbps`)
+  const quality = async (q: Settings['stream_quality']) => {
+    try {
+      await api('/settings', { stream_quality: q })
+      await refresh()
+    } catch (e) {
+      toast(explain(e), 'bad')
+    }
+  }
+  const mbps = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v >= 100 ? Math.round(v) : v.toFixed(1)}`)
   const ping = test?.ping ?? net.ping
   return (
-    <>
-      <div className="row-head" style={{ marginTop: 0 }}>
-        <h1 style={{ margin: 0 }}>Network</h1>
-        <button onClick={run} disabled={busy}><RefreshCw size={14} className={busy ? 'spin' : ''} /> {busy ? 'Testing…' : 'Test again'}</button>
+    <div className="grid">
+      <div className="row"><Chip tone={conn.tone}>{conn.label}</Chip><span className="grow" /><button onClick={run} disabled={busy}><RefreshCw size={16} className={busy ? 'spin' : ''} /> {busy ? 'Testing…' : 'Test again'}</button></div>
+      <div className="figures">
+        <div className="figure"><span className="label">Ping</span><strong>{ping === null ? '—' : `${Math.round(ping)} ms`}</strong></div>
+        <div className="figure"><span className="label">Input latency</span><strong style={{ fontSize: 15 }}>Not measured yet</strong></div>
+        <div className="figure"><span className="label">Download</span><strong>{mbps(test?.down ?? net.mbps)} Mbps</strong></div>
+        <div className="figure"><span className="label">Upload</span><strong>{mbps(test?.up)} Mbps</strong></div>
       </div>
-      <p className="lead">Measured from this PC to the Cura server. Measuring straight to the cloud machine starts when real streaming is connected.</p>
-      <div className="card">
-        <div className="row-setting"><span><strong>Status</strong></span><Chip tone={conn.tone}>{conn.label}</Chip></div>
-        <div className="row-setting"><span><strong>Ping</strong><small>Time for a message to go and come back. Under 40 ms feels local.</small></span><strong className="num">{ping === null ? '—' : `${Math.round(ping)} ms`}</strong></div>
-        <div className="row-setting"><span><strong>Download</strong></span><strong className="num">{mbps(test?.down ?? net.mbps)}</strong></div>
-        <div className="row-setting"><span><strong>Upload</strong></span><strong className="num">{mbps(test?.up ?? null)}</strong></div>
-        <div className="row-setting"><span><strong>Streaming quality</strong><small>Frame rate and dropped frames need our own stream client, planned for the beta.</small></span><span className="hint-inline">Not measured yet</span></div>
-      </div>
-      {test && <p className="hint"><Wifi size={12} /> Last tested {clock(Date.now() / 1000 - test.at)} ago. A stable 15 to 20 Mbps is needed for smooth apps.</p>}
-    </>
+      <article className="card">
+        <span className="label">Streaming quality</span>
+        <div className="row wrap" style={{ marginTop: 12 }}>
+          <div className="seg" role="radiogroup" aria-label="Streaming quality">
+            {(['auto', 'sharp', 'smooth'] as const).map((q) => (
+              <button key={q} role="radio" aria-checked={s.settings.stream_quality === q} className={s.settings.stream_quality === q ? 'on' : ''} onClick={() => quality(q)}>{q[0].toUpperCase() + q.slice(1)}</button>
+            ))}
+          </div>
+          <small>Auto adapts to your connection. Sharp favours detail, Smooth favours frame rate.</small>
+        </div>
+        <p className="hint">Measured to the {brand.name} server for now. Frame rate, dropped frames and input latency need the real stream, which is not built yet; this choice applies once it is.</p>
+      </article>
+    </div>
   )
 }
 
-export function StorageSummary() {
-  const { s } = useStore()
+function CCApplications() {
+  const { s, live, open, stopSession, confirm, showApp } = useStore()
   return (
-    <span className="hint-inline"><HardDrive size={13} /> {bytes(s.storage.used_bytes)} of {bytes(s.storage.quota_bytes)}</span>
+    <article className="card">
+      {s.apps.filter((a) => a.status !== 'planned').map((a) => {
+        const running = live?.app_id === a.id
+        return (
+          <div className="list-row" key={a.id}>
+            <AppIcon app={a} size={46} />
+            <span><strong>{a.name} {a.version}</strong><small>{a.requires} · {a.rate_paise_per_hour ? `${rupeesShort(a.rate_paise_per_hour)}/h` : ''}</small></span>
+            {running ? <Chip tone="live">{live!.state === 'running' ? 'Running' : 'Starting'}</Chip> : a.status === 'available' ? <Chip tone="ok" dot={false}>Ready</Chip> : <Chip tone="dashed">Coming soon</Chip>}
+            {a.status === 'available' && (running ? (
+              <>
+                <button disabled={live!.state !== 'running'} onClick={showApp}>Show window</button>
+                <button className="danger" onClick={async () => (await confirm({ title: `Close ${a.name}?`, body: 'Your work is saved first, then the machine stops and billing ends.', action: 'Save and stop' })) && stopSession()}>Close</button>
+              </>
+            ) : <button className="primary" onClick={() => open(a.id)}>Launch</button>)}
+          </div>
+        )
+      })}
+    </article>
+  )
+}
+
+function CCStorage() {
+  const { s, go } = useStore()
+  const [folders, setFolders] = useState<Entry[] | null>(null)
+  useEffect(() => {
+    api<Entry[]>('/drive').then((e) => setFolders(e.filter((x) => x.is_dir)), () => setFolders([]))
+  }, [])
+  const { used_bytes, quota_bytes } = s.storage
+  const manage = () => (window.desktop ? window.desktop.openMain('drive') : go('drive'))
+  return (
+    <div className="grid">
+      <div className="figures">
+        <div className="figure"><span className="label">Used</span><strong>{bytes(used_bytes)}</strong></div>
+        <div className="figure"><span className="label">Available</span><strong>{bytes(Math.max(0, quota_bytes - used_bytes))}</strong></div>
+        <div className="figure"><span className="label">Trash</span><strong>{bytes(s.storage.trash_bytes)}</strong></div>
+      </div>
+      <Bar value={Math.max(used_bytes / quota_bytes, 0.02)} label="Storage used" />
+      <article className="card">
+        <div className="row" style={{ justifyContent: 'space-between' }}><span className="label">Folders</span><button className="primary" onClick={manage}>Manage files</button></div>
+        {folders === null ? <p className="muted">Loading…</p> : folders.length === 0 ? <p className="muted" style={{ marginTop: 10 }}>No folders yet.</p> : folders.map((f) => (
+          <div className="list-row" key={f.path}><span className="ftype folder"><HardDrive size={15} /></span><span><strong>{f.name}</strong><small>D:\{f.path.replace(/\//g, '\\')}</small></span></div>
+        ))}
+      </article>
+    </div>
+  )
+}
+
+function CCUsage() {
+  const { s, live, app, addCredits } = useStore()
+  const [data, setData] = useState<WalletData | null>(null)
+  useEffect(() => {
+    api<WalletData>('/wallet').then(setData, () => setData({ ledger: [], sessions: [] }))
+  }, [s.me.balance_paise, s.session?.state])
+  return (
+    <div className="grid">
+      {live ? <SessionFigures /> : (
+        <div className="figures">
+          <div className="figure"><span className="label">Credits left</span><strong>{rupees(s.me.balance_paise)}</strong></div>
+          <div className="figure"><span className="label">This month</span><strong>{rupees(s.me.month_usage_paise)}</strong></div>
+        </div>
+      )}
+      <div className="row"><span className="muted">Balance <span className="num">{rupees(s.me.balance_paise)}</span></span><span className="grow" /><button className="ember" onClick={() => addCredits()}>Add credits</button></div>
+      <article className="card">
+        <span className="label">Recent sessions</span>
+        {data === null ? <p className="muted">Loading…</p> : data.sessions.length === 0 ? <p className="muted" style={{ marginTop: 10 }}>No sessions yet.</p> : data.sessions.slice(0, 12).map((x) => (
+          <div className="list-row" key={x.id}>
+            <Activity size={16} />
+            <span><strong>{app(x.app_id)?.name}</strong><small className="num">{dateTime(x.started_at!)} · {x.ended_at ? clock(x.ended_at - x.started_at!) : 'running'}</small></span>
+            <span className="num" style={{ flex: 'none' }}>{rupees(x.charged_paise)}</span>
+          </div>
+        ))}
+      </article>
+    </div>
   )
 }

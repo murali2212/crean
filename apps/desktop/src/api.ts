@@ -37,6 +37,7 @@ export type Session = {
   started_at: number | null
   ended_at: number | null
   minutes_left: number
+  idle_seconds: number | null
   metrics: Metrics | null
 }
 export type Project = {
@@ -74,6 +75,8 @@ export type Settings = {
   ws_confirm_exit: boolean
   overlay_enabled: boolean
   overlay_on_top: boolean
+  keep_in_tray: boolean
+  stream_quality: 'auto' | 'sharp' | 'smooth'
 }
 export type State = {
   me: {
@@ -128,6 +131,9 @@ const MESSAGES: Record<string, string> = {
   render_unsupported: 'Background rendering is available for Blender projects only.',
   bad_frames: 'The frame range must cover between 1 and 10,000 frames.',
   not_retryable: 'This job can\'t be retried.',
+  not_restorable: 'That can no longer be restored. The trash may have been emptied.',
+  bad_setting: 'That value isn\'t allowed.',
+  unknown_project: 'That project no longer exists.',
 }
 
 /** A sentence the user can act on, for any failure. */
@@ -199,6 +205,8 @@ declare global {
       showAppWindow(): void
       /** Show the Control Center, optionally at a route such as "billing". */
       openControlCenter(route?: string): void
+      /** Show the main Cura window at a route such as "drive". */
+      openMain(route?: string): void
       /** Overlay only: take clicks while the pointer is over it, pass them through otherwise. */
       setOverlayInteractive(on: boolean): void
       hideTrayPanel(): void

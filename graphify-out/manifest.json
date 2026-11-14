@@ -4,80 +4,80 @@
     "hash": "8c0d3a728b2226d7442819c636c73bc9"
   },
   "A:\\cura-app\\apps\\desktop\\src\\api.ts": {
-    "mtime": 1794595252.1475642,
-    "hash": "9ceaf9386f74164e39fb7ee50a6aee8d"
+    "mtime": 1794640644.537382,
+    "hash": "be915a057edef63e64d9648e7464079b"
   },
   "A:\\cura-app\\apps\\desktop\\src\\App.tsx": {
-    "mtime": 1794595085.5483005,
-    "hash": "ecc88744cfc6f84da4c60ee336117bf3"
+    "mtime": 1794640644.0974069,
+    "hash": "5b60b74458ce9c99ade317bd95e455f9"
   },
   "A:\\cura-app\\apps\\desktop\\src\\FileBrowser.tsx": {
-    "mtime": 1794595283.6027324,
-    "hash": "06e5013982b56c99d546303882531c20"
+    "mtime": 1794640462.7050843,
+    "hash": "9e31abb8fd415d1714e3bd6320a16169"
   },
   "A:\\cura-app\\apps\\desktop\\src\\main.tsx": {
     "mtime": 1794545412.8896518,
     "hash": "cea2c21e661a2fad52f282ae0ade2d67"
   },
   "A:\\cura-app\\apps\\desktop\\src\\Shell.tsx": {
-    "mtime": 1794595010.844839,
-    "hash": "76b1706be7be73baffe1d20e2b40ae46"
+    "mtime": 1794640251.5954292,
+    "hash": "26f74aab6eba45504451dc0c453fc47e"
   },
   "A:\\cura-app\\apps\\desktop\\src\\store.tsx": {
-    "mtime": 1794595010.832159,
-    "hash": "cc6cc76bd2981d6a7302e79726b87831"
+    "mtime": 1794640187.192197,
+    "hash": "5f7716c8b9fadb1730511d9f8c48ff5a"
   },
   "A:\\cura-app\\apps\\desktop\\src\\ui.tsx": {
-    "mtime": 1794595251.843401,
-    "hash": "671ecfd519eb1a593ebc1149f7a87eab"
+    "mtime": 1794640132.6147256,
+    "hash": "37cf14c99e0e447594302e14a91045f7"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Account.tsx": {
-    "mtime": 1794595010.844839,
-    "hash": "c69959483db8a3bcc1abbd82e734ab40"
+    "mtime": 1794640518.6664872,
+    "hash": "77529ef5d8f1ed1ffcfe5be7c87263a4"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Home.tsx": {
-    "mtime": 1794595115.9458158,
-    "hash": "697de09e5f36f5816f92151525ab802f"
+    "mtime": 1794640819.092582,
+    "hash": "ec88f523c27124b555605fb2390feb53"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Machine.tsx": {
-    "mtime": 1794595084.824335,
-    "hash": "cdd39bb9ab5a3e3ac7416dd5face4acf"
+    "mtime": 1794640646.372865,
+    "hash": "96e4f81378f2ac8e5f7ac45a2a770516"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Panels.tsx": {
-    "mtime": 1794595376.067145,
-    "hash": "d1d0d6dff1b30147e4aa0ea46fd4ea19"
+    "mtime": 1794649466.7880092,
+    "hash": "99ed96d642411aadaf6dfa17732c1748"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Projects.tsx": {
-    "mtime": 1794595117.5530849,
-    "hash": "4db9e5a81a8b601630b8dd974421dfc8"
+    "mtime": 1794640365.0966032,
+    "hash": "adcbd4aaa4394b3b116f05f86f77b9df"
   },
   "A:\\cura-app\\apps\\desktop\\src\\pages\\Renders.tsx": {
-    "mtime": 1794595010.8463466,
-    "hash": "da6dd512afe5817630e456e9d82e8830"
+    "mtime": 1794640399.1400175,
+    "hash": "2462199d90ad94c90a7ea5f47b05aac2"
   },
   "A:\\cura-app\\services\\control\\control\\app.py": {
-    "mtime": 1794594921.1981118,
-    "hash": "00ab0a371b9b8124b818649758ca7394"
+    "mtime": 1794639884.8869479,
+    "hash": "9dba3701a69e609c537d1b8821ce4a61"
   },
   "A:\\cura-app\\services\\control\\control\\catalog.py": {
-    "mtime": 1794512445.6458445,
-    "hash": "7349277dabb2efc67e00f51a52d221a5"
+    "mtime": 1794639884.8564098,
+    "hash": "bcd1a6c8c29cea69d1921feca9c8c6ec"
   },
   "A:\\cura-app\\services\\control\\control\\core.py": {
-    "mtime": 1794594921.1981118,
-    "hash": "7ae238b87ff55dc3f176105e9edfb558"
+    "mtime": 1794639884.8843462,
+    "hash": "4bfee02cb44010da7ce132f14d9d9bb3"
   },
   "A:\\cura-app\\services\\control\\control\\drive.py": {
-    "mtime": 1794512445.822307,
-    "hash": "560a3da2e88bab5db103d48e5db31f12"
+    "mtime": 1794639884.8825922,
+    "hash": "b7506d1acb14a65a9e6e03332585deee"
   },
   "A:\\cura-app\\services\\control\\control\\schema.sql": {
-    "mtime": 1794542184.9793181,
-    "hash": "8e537f63a4c95815427e26a585657e29"
+    "mtime": 1794639884.8825922,
+    "hash": "29db0ec48f86b4d31bc014d3a249da13"
   },
   "A:\\cura-app\\services\\control\\control\\work.py": {
-    "mtime": 1794512445.8659809,
-    "hash": "54d1f75e4ad3797a0516c9d8d2d1ab07"
+    "mtime": 1794639884.8584187,
+    "hash": "16add67e95ec1ad4a470f4fbccd0009e"
   },
   "A:\\cura-app\\services\\control\\control\\__init__.py": {
     "mtime": 1794511042.278961,
@@ -96,8 +96,8 @@
     "hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "A:\\cura-app\\services\\control\\tests\\test_core.py": {
-    "mtime": 1794594921.1981118,
-    "hash": "eb1237bf3c3b14f4567ba846c0ac20a6"
+    "mtime": 1794639906.8923054,
+    "hash": "55a0991a9ee08acfe8ccd57f56e6c84e"
   },
   "A:\\cura-app\\CLAUDE.md": {
     "mtime": 1794594294.706329,
