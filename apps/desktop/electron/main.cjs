@@ -1,7 +1,7 @@
 // Cura's background service. It lives in the system tray, keeps running when every window is closed,
-// and owns all windows: the Control Center, the tray panel, the optional overlay, and one window per
-// running cloud app. It never shows an app inside the Control Center.
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, screen, shell } = require('electron')
+// and owns all windows: the main Cura window, the Control Center, the launch window, the tray panel, the
+// optional overlay, and one window per running cloud app. It never shows an app inside a Cura window.
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, screen, shell } = require('electron')
 const fs = require('fs')
 const path = require('path')
 const brand = require('../../../brand/brand.json')
@@ -12,30 +12,52 @@ const preload = path.join(__dirname, 'preload.cjs')
 const API = process.env.DESKTOP_API_URL || 'http://127.0.0.1:8787'
 // shortcut: loads the Vite dev server, load the built files once packaging and code signing are set up.
 const UI = process.env.DESKTOP_DEV_URL || 'http://localhost:5173'
-const PANEL = { width: 340, height: 540 }
-const OVERLAY = { width: 210, height: 190 }
+const PANEL = { width: 360, height: 600 }
+const OVERLAY = { width: 220, height: 200 }
+const ROUTE = /^[a-z0-9/-]*$/
 
+let main
 let control
+let launch
 let panel
 let overlay
 let tray
 let quitting = false
 let state = null // last /state from the control plane
+let offlineNotified = false
 const appWindows = new Map() // session id -> BrowserWindow
+const told = new Set() // notifications already shown, as "<session>:<kind>"
 
 const page = (route) => `${UI}/#/${route}`
 const live = () => (state?.session && ['starting', 'running'].includes(state.session.state) ? state.session : null)
 const appName = (id) => state?.apps?.find((a) => a.id === id)?.name ?? 'App'
 const rupees = (paise) => `₹${(paise / 100).toFixed(2)}`
+const clock = (s) => [Math.floor(s / 3600), Math.floor((s % 3600) / 60), Math.floor(s % 60)].map((n) => String(n).padStart(2, '0')).join(':')
 
 function guard(win) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e, url) => {
-    // The page never navigates away. A link to a drive file becomes a download instead.
+    // The pages never navigate away. A link to a drive file becomes a download instead.
     e.preventDefault()
     if (url.startsWith(`${API}/drive/file?`)) win.webContents.downloadURL(url)
   })
   return win
+}
+
+function goTo(win, route) {
+  if (route && ROUTE.test(route)) win.webContents.executeJavaScript(`location.hash = ${JSON.stringify('/' + route)}`)
+  panel?.hide()
+  win.show()
+  win.focus()
+}
+
+function notify(key, title, body, onClick) {
+  if (told.has(key) || !Notification.isSupported()) return
+  told.add(key)
+  // Windows toasts from Electron can't carry action buttons, so a click does the most useful thing instead.
+  const n = new Notification({ title, body, icon })
+  if (onClick) n.on('click', onClick)
+  n.show()
 }
 
 async function stopSession(id) {
@@ -47,37 +69,58 @@ async function stopSession(id) {
   await poll()
 }
 
-// ---- Control Center ------------------------------------------------------------
+// ---- main window and Control Center ---------------------------------------------------
 
-function createControlCenter() {
-  control = guard(new BrowserWindow({
-    width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false,
-    backgroundColor: '#e9e4db', title: `${brand.name} Control Center`, icon, autoHideMenuBar: true,
-    webPreferences: { preload },
+function createMain() {
+  main = guard(new BrowserWindow({
+    width: 1440, height: 900, minWidth: 800, minHeight: 600, show: false,
+    backgroundColor: '#e7e1d8', title: brand.name, icon, autoHideMenuBar: true, webPreferences: { preload },
   }))
-  control.loadURL(page('overview'))
-  // Closing it only hides it: the service keeps running in the tray.
-  control.on('close', (e) => {
-    if (!quitting) {
+  main.loadURL(page('home'))
+  main.on('close', (e) => {
+    if (quitting) return
+    if (state?.settings?.keep_in_tray !== false) {
       e.preventDefault()
-      control.hide()
+      main.hide()
+      return
     }
+    e.preventDefault()
+    app.quit() // before-quit asks first when an app is running
   })
 }
 
-function openControlCenter(route) {
-  if (route) control.webContents.executeJavaScript(`location.hash = ${JSON.stringify('/' + route)}`)
-  panel?.hide()
-  control.show()
-  control.focus()
+function openControlCenter(section = 'overview') {
+  if (!control || control.isDestroyed()) {
+    control = guard(new BrowserWindow({
+      width: 1180, height: 780, minWidth: 820, minHeight: 560, show: false,
+      backgroundColor: '#121314', title: `${brand.name} Control Center`, icon, autoHideMenuBar: true, webPreferences: { preload },
+    }))
+    control.loadURL(page(`control/${section}`))
+    control.once('ready-to-show', () => control.show())
+    panel?.hide()
+    return
+  }
+  goTo(control, `control/${section}`)
 }
 
-// ---- tray panel ----------------------------------------------------------------
+// ---- launch window: the five steps after Open ------------------------------------------
+
+function openLaunch() {
+  if (launch && !launch.isDestroyed()) return launch.show()
+  launch = guard(new BrowserWindow({
+    width: 460, height: 560, resizable: false, minimizable: false, maximizable: false, show: false,
+    backgroundColor: '#fbfaf7', title: `${brand.name}`, icon, autoHideMenuBar: true, webPreferences: { preload },
+  }))
+  launch.loadURL(page('launch'))
+  launch.once('ready-to-show', () => launch.show())
+}
+
+// ---- tray panel ---------------------------------------------------------------------
 
 function createPanel() {
   panel = guard(new BrowserWindow({
     ...PANEL, show: false, frame: false, resizable: false, skipTaskbar: true, alwaysOnTop: true,
-    backgroundColor: '#fbfaf7', webPreferences: { preload },
+    backgroundColor: '#121314', webPreferences: { preload },
   }))
   panel.loadURL(page('tray'))
   panel.on('blur', () => panel.hide())
@@ -96,7 +139,7 @@ function togglePanel() {
   panel.focus()
 }
 
-// ---- floating overlay (off by default) ------------------------------------------
+// ---- floating overlay (off by default) -----------------------------------------------
 
 const overlayFile = () => path.join(app.getPath('userData'), 'overlay.json')
 
@@ -108,7 +151,7 @@ function createOverlay() {
     const area = screen.getPrimaryDisplay().workArea
     pos = { x: area.x + area.width - OVERLAY.width - 24, y: area.y + 24 }
   }
-  // shortcut: one saved position for all screens, keep one per screen when multi-monitor users report it.
+  // shortcut: one saved position for all screens, keep one per screen when multi-monitor users ask for it.
   const onScreen = screen.getAllDisplays().some((d) => pos.x >= d.workArea.x && pos.x < d.workArea.x + d.workArea.width && pos.y >= d.workArea.y && pos.y < d.workArea.y + d.workArea.height)
   if (!onScreen) pos = { x: 24, y: 24 }
   overlay = guard(new BrowserWindow({
@@ -133,15 +176,15 @@ function syncOverlay() {
   if (!want && overlay.isVisible()) overlay.hide()
 }
 
-// ---- one native window per running cloud app ------------------------------------
+// ---- one native window per running cloud app ----------------------------------------
 
 function openAppWindow(session) {
   const name = appName(session.app_id)
   const win = guard(new BrowserWindow({
-    width: 1280, height: 800, minWidth: 640, minHeight: 400, title: name, backgroundColor: '#050505',
+    width: 1280, height: 800, minWidth: 640, minHeight: 400, title: name, backgroundColor: '#08090a',
     autoHideMenuBar: true, webPreferences: { preload },
   }))
-  // Its own taskbar group, so it sits on the taskbar as "Blender", not as part of Cura.
+  // Its own taskbar group, so it sits on the taskbar as the app, not as part of Cura.
   if (process.platform === 'win32') win.setAppDetails({ appId: `cloud-app.${session.app_id}` })
   win.loadURL(page('appwindow'))
   win.on('close', async (e) => {
@@ -149,7 +192,7 @@ function openAppWindow(session) {
     e.preventDefault()
     if (!state?.settings?.ws_confirm_exit) return win.hide()
     const { response } = await dialog.showMessageBox(win, {
-      type: 'question', title: name, message: `Close ${name}?`,
+      type: 'question', title: name, message: `Save and stop ${name}?`,
       detail: `Save and stop ends the session and billing.\nKeep running hides the window; ${name} stays open in the cloud and you can show it again from ${brand.name}.`,
       buttons: ['Save and stop', 'Keep running', 'Cancel'], defaultId: 0, cancelId: 2, noLink: true,
     })
@@ -178,13 +221,42 @@ function showAppWindow() {
   win.focus()
 }
 
-// ---- the service loop -------------------------------------------------------------
+// ---- notifications --------------------------------------------------------------------
+
+const ENDED = {
+  user: 'You stopped it.',
+  balance: 'Your credits ran out, so it was saved and stopped.',
+  idle: 'There was no input for 20 minutes, so it was saved and stopped.',
+  limit: 'Your monthly spending limit was reached, so it was saved and stopped.',
+  disconnected: 'Cura was offline for 5 minutes, so it was saved and stopped.',
+}
+
+function notifyChanges(before, after) {
+  const s = after?.session
+  if (!s) return
+  const name = appName(s.app_id)
+  if (s.state === 'starting' && before?.session?.id !== s.id) openLaunch()
+  if (s.state === 'running') {
+    notify(`${s.id}:ready`, `${name} is ready`, 'It is open on your desktop in its own window.', showAppWindow)
+    if (s.minutes_left <= 10) notify(`${s.id}:low`, 'About 10 minutes of credit left', `Add credits to keep ${name} running. It saves and stops at ₹0.`, () => goTo(main, 'billing'))
+    if (s.idle_seconds !== null && s.idle_seconds >= 18 * 60) notify(`${s.id}:idle:${Math.floor((s.started_at ?? 0) + (s.idle_seconds ?? 0))}`, `${name} stops in 2 minutes`, 'No input for 18 minutes. Click here and keep working, or let it save and stop.', showAppWindow)
+  }
+  const wasLive = before?.session?.id === s.id && ['starting', 'running'].includes(before.session.state)
+  if (wasLive && (s.state === 'stopped' || s.state === 'failed')) {
+    const reason = s.state === 'failed' ? (s.started_at ? 'The machine stopped unexpectedly.' : 'The machine could not start. You were not charged.') : ENDED[s.stop_reason] ?? 'It has ended.'
+    const ran = s.started_at && s.ended_at ? ` Ran ${clock(s.ended_at - s.started_at)} · ${rupees(s.charged_paise)}.` : ''
+    notify(`${s.id}:ended`, `${name} session ended`, reason + ran, () => openControlCenter('usage'))
+  }
+}
+
+// ---- the service loop -------------------------------------------------------------------
 
 function updateTray() {
   const s = live()
   tray.setToolTip(s ? `${brand.name} · ${appName(s.app_id)} ${s.state === 'running' ? `· ${rupees(s.charged_paise)}` : 'starting'}` : `${brand.name}${state ? ` · ${rupees(state.me.balance_paise)}` : ' · offline'}`)
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Control Center', click: () => openControlCenter() },
+    { label: `Open ${brand.name}`, click: () => goTo(main) },
+    { label: 'Control Center', click: () => openControlCenter() },
     ...(s?.state === 'running' ? [{ label: `Show ${appName(s.app_id)}`, click: showAppWindow }] : []),
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
@@ -193,24 +265,31 @@ function updateTray() {
 
 // The poll also tells the control plane this PC is still here, so sessions survive closed windows.
 async function poll() {
+  const before = state
   try {
     const r = await fetch(`${API}/state`)
     state = r.ok ? await r.json() : null
+    offlineNotified = false
   } catch {
-    state = null // offline: leave app windows alone, the 5-minute reconnect grace is running
+    // Offline: leave app windows alone, the 5-minute reconnect grace is running.
+    if (live() && !offlineNotified) {
+      offlineNotified = true
+      notify(`offline:${Date.now()}`, 'Connection lost', `${appName(live().app_id)} keeps running for 5 minutes, then saves and stops. Click to try again.`, () => poll())
+    }
     return updateTray()
   }
+  notifyChanges(before, state)
   syncAppWindows()
   syncOverlay()
   updateTray()
 }
 
-// ---- app lifecycle ------------------------------------------------------------------
+// ---- app lifecycle --------------------------------------------------------------------
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => openControlCenter())
+  app.on('second-instance', () => goTo(main))
   app.on('window-all-closed', () => {}) // the tray keeps the service alive
   app.on('before-quit', async (e) => {
     const s = live()
@@ -232,7 +311,8 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   ipcMain.handle('offload', (_e, file, sha256) => verifyAndTrash(file, sha256, shell.trashItem))
-  ipcMain.on('open-control-center', (_e, route) => openControlCenter(typeof route === 'string' && /^[a-z/0-9-]*$/.test(route) ? route : undefined))
+  ipcMain.on('open-control-center', (_e, section) => openControlCenter(typeof section === 'string' && ROUTE.test(section) ? section : undefined))
+  ipcMain.on('open-main', (_e, route) => goTo(main, typeof route === 'string' ? route : undefined))
   ipcMain.on('show-app-window', showAppWindow)
   ipcMain.on('hide-tray-panel', () => panel.hide())
   ipcMain.on('set-overlay-interactive', (_e, on) => overlay?.setIgnoreMouseEvents(!on, { forward: true }))
@@ -242,14 +322,15 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(() => {
+    if (process.platform === 'win32') app.setAppUserModelId(brand.name) // needed for Windows notifications
     // Start with Windows, quietly in the tray. Only for the installed app, never for a dev checkout.
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
-    createControlCenter()
+    createMain()
     createPanel()
     tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))
     tray.on('click', togglePanel)
     updateTray()
-    if (!process.argv.includes('--hidden')) control.once('ready-to-show', () => control.show())
+    if (!process.argv.includes('--hidden')) main.once('ready-to-show', () => main.show())
     poll()
     setInterval(poll, 2000)
   })
