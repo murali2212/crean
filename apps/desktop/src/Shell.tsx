@@ -30,9 +30,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const q = useQuality()
   const home = route[0] === 'home' || !PAGE_TITLES[route[0]]
   const title = PAGE_TITLES[route[0]] ?? 'Home'
-  const column = home
-    ? 'position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding-right: 0px; padding-left: 0px; margin-right: 0px; margin-left: 0px; padding-top: 92px; padding-bottom: 92px'
-    : 'position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column'
+  // Main.dc.html also had padding-top/bottom 92px (an editor drag). Murali asked for it removed on 2026-11-18.
+  const column = 'position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column'
   // Not in the design files, which are pages that scroll as a whole: in a desktop window the root is
   // exactly the window, the sidebar always fills its height, and only the content column scrolls.
   const fit = { height: '100vh', minHeight: 0 }

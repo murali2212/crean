@@ -86,7 +86,9 @@ export function Home() {
 
   return (
     <>
-      <main style={css('padding: 28px 32px 18px; display: flex; flex-direction: column; gap: 22px')}>
+      {/* Fills the window: this part grows with the window height (continue card and tiles get taller),
+          so there is no empty band at the bottom. Not in the design file, which has a fixed 900px frame. */}
+      <main style={{ ...css('padding: 28px 32px 18px; display: flex; flex-direction: column; gap: 22px'), flex: '1 1 auto' }}>
         {lowBanner}
         <section className="rise" style={css('display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap')}>
           <div style={css('font-size: 40px; line-height: 1.1; font-weight: 300; letter-spacing: -0.03em')}>Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {s.me.name} <span style={css('color: rgb(156, 148, 138)')}>·<br />{' '}{longDate(today)}</span></div>
@@ -96,7 +98,7 @@ export function Home() {
           </div>
         </section>
 
-        <section style={css('display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px')}>
+        <section style={{ ...css('display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px'), flex: '1 1 auto' }}>
           <article className="glass rise" style={css('position: relative; overflow: hidden; padding: 16px; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; animation-delay: .08s')}>
             <div style={css('position: relative; height: 100%; min-height: 170px; border-radius: 20px; overflow: hidden; background: linear-gradient(170deg, #2A2520 0%, #121110 100%)')}>
               <div className="breathe" style={css('position: absolute; left: 30px; bottom: -60px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, #FFB27A 0%, #FF5A1F 35%, rgba(255,90,31,0) 70%); filter: blur(6px)')} />
@@ -156,13 +158,15 @@ export function Home() {
           </div>
         </section>
       </main>
-      <section style={css('display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; padding: 0 32px 24px')}>
+      {/* Grows with the window too (the top row and this row share the extra height), so the cards stretch
+          instead of leaving an empty band. The design file has align-items: start in a fixed 900px frame. */}
+      <section style={{ ...css('display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; padding: 0 32px 24px'), alignItems: 'stretch', flex: '1 1 auto' }}>
         <div style={css('display: flex; flex-direction: column; gap: 10px')}>
           <div style={css('display: flex; justify-content: space-between; align-items: center')}>
             <h2 style={css('margin: 0; font-size: 18px; font-weight: 600')}>Quick launch</h2>
             <a href="#/apps" style={css('font-size: 14px; font-weight: 600; text-decoration: none')} onClick={(e) => { e.preventDefault(); go('apps') }}>All applications</a>
           </div>
-          <div style={css('display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px')}>
+          <div style={{ ...css('display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px'), flex: '1 1 auto' }}>
             {quick.map((a, i) => {
               const t = tileFor(a)
               const running = live?.app_id === a.id
@@ -175,10 +179,10 @@ export function Home() {
                       : available ? <span className="chip ok">Cloud</span> : <span className="chip dim">Coming soon</span>}
                   </div>
                   <div><div style={css('font-weight: 600; font-size: 17px')}>{a.name}</div><div className="muted mono" style={css('font-size: 12px')}>v{a.version} · {a.rate_paise_per_hour ? rupeesShort(a.rate_paise_per_hour) : ''} / hour</div></div>
-                  {running ? <button className="btn b-ink" onClick={showApp} style={css('height: 38px; font-size: 14px')}>Show window</button>
-                    : !available ? <div className="muted" style={css('height: 38px; display: flex; align-items: center; font-size: 13px')}>Not launchable yet</div>
-                      : live ? <button className="btn b-glass" onClick={() => setSwitchTo(a)} style={css('height: 38px; font-size: 14px')}>Open</button>
-                        : <button className="btn b-ink" onClick={() => open(a.id)} style={css('height: 38px; font-size: 14px')}>Open</button>}
+                  {running ? <button className="btn b-ink" onClick={showApp} style={{ marginTop: 'auto', ...css('height: 38px; font-size: 14px') }}>Show window</button>
+                    : !available ? <div className="muted" style={{ marginTop: 'auto', ...css('height: 38px; display: flex; align-items: center; font-size: 13px') }}>Not launchable yet</div>
+                      : live ? <button className="btn b-glass" onClick={() => setSwitchTo(a)} style={{ marginTop: 'auto', ...css('height: 38px; font-size: 14px') }}>Open</button>
+                        : <button className="btn b-ink" onClick={() => open(a.id)} style={{ marginTop: 'auto', ...css('height: 38px; font-size: 14px') }}>Open</button>}
                 </article>
               )
             })}

@@ -124,7 +124,9 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle?
 
       {!collapsed && (
         <>
-          <div style={css('flex: 1 1 auto; min-height: 25px; height: 57px; width: 215px')} />
+          {/* Pushes the balance and storage cards to the bottom. The file's fixed height 57px and width 215px
+              (an editor drag) were removed on Murali's request, 2026-11-18. */}
+          <div style={css('flex: 1 1 auto; min-height: 25px')} />
           <div style={css('position: relative; overflow: hidden; margin-top: 8px; padding: 14px; border-radius: 20px; background: #1C1B1A; color: #F4F1EC')}>
             <div style={css(glowStyle)} />
             <div style={css('position: relative; display: flex; justify-content: space-between; align-items: center')}>
