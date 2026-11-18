@@ -4,14 +4,19 @@
 const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, screen, shell } = require('electron')
 const fs = require('fs')
 const path = require('path')
-const brand = require('../../../brand/brand.json')
+// The installed app carries brand/ in its resources folder; a dev checkout reads the repo's brand/.
+const BRAND = app.isPackaged ? path.join(process.resourcesPath, 'brand') : path.join(__dirname, '../../../brand')
+const brand = require(path.join(BRAND, 'brand.json'))
 const { verifyAndTrash } = require('./offload.cjs')
+const session = require('./session.cjs')
+const drive = require('./drive.cjs')
+const stream = require('./stream.cjs')
 
-const icon = path.join(__dirname, '../../../brand/icon.png')
+const icon = path.join(BRAND, 'icon.png')
 const preload = path.join(__dirname, 'preload.cjs')
-const API = process.env.DESKTOP_API_URL || 'http://127.0.0.1:8787'
-// shortcut: loads the Vite dev server, load the built files once packaging and code signing are set up.
-const UI = process.env.DESKTOP_DEV_URL || 'http://localhost:5173'
+const API = session.API
+// The installed app loads its built pages from disk; a dev checkout loads the Vite dev server.
+const UI = app.isPackaged ? require('url').pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).href : process.env.DESKTOP_DEV_URL || 'http://localhost:5173'
 const PANEL = { width: 360, height: 600 }
 const OVERLAY = { width: 220, height: 200 }
 const ROUTE = /^[a-z0-9/-]*$/
@@ -25,10 +30,13 @@ let tray
 let quitting = false
 let state = null // last /state from the control plane
 let offlineNotified = false
-const appWindows = new Map() // session id -> BrowserWindow
+const appWindows = new Map() // session id -> BrowserWindow (mock cloud stand-in window)
+const streams = new Map() // session id -> { proc, keep } for real machines: the stream client is the app's window
+let signedOut = false
+let driveStarted = false
 const told = new Set() // notifications already shown, as "<session>:<kind>"
 
-const page = (route) => `${UI}/#/${route}`
+const page = (route) => (app.isPackaged ? `${UI}#/${route}` : `${UI}/#/${route}`)
 const live = () => (state?.session && ['starting', 'running'].includes(state.session.state) ? state.session : null)
 const appName = (id) => state?.apps?.find((a) => a.id === id)?.name ?? 'App'
 const rupees = (paise) => `₹${(paise / 100).toFixed(2)}`
@@ -62,7 +70,7 @@ function notify(key, title, body, onClick) {
 
 async function stopSession(id) {
   try {
-    await fetch(`${API}/sessions/${id}/stop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    await session.call(`/sessions/${id}/stop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
   } catch {
     // The control plane still stops it: idle, zero balance, or 5 minutes without this service.
   }
@@ -202,20 +210,73 @@ function openAppWindow(session) {
   appWindows.set(session.id, win)
 }
 
+// Real machines: the stream client is the app's own window. The mock cloud has no stream, so a stand-in
+// window takes its place (openAppWindow above).
+const opening = new Set()
+async function openStream(s, { userAsked = false } = {}) {
+  if (opening.has(s.id)) return
+  opening.add(s.id)
+  try {
+    const r = await stream.open(s, session.call, { onExit: (code) => streamExited(s, code) })
+    if (r.mode === 'simulated') {
+      streams.delete(s.id)
+      if (!appWindows.has(s.id)) openAppWindow(s)
+      if (userAsked) appWindows.get(s.id)?.show()
+    } else if (r.mode === 'stream') {
+      streams.set(s.id, { proc: r.proc, keep: false, restarts: streams.get(s.id)?.restarts ?? 0 })
+    } else {
+      streams.set(s.id, { proc: null, keep: true, restarts: 0 })
+      notify(`${s.id}:stream:${Date.now()}`, `${appName(s.app_id)} could not open`, r.error, () => openControlCenter('overview'))
+    }
+  } finally {
+    opening.delete(s.id)
+  }
+}
+
+async function streamExited(s, code) {
+  const entry = streams.get(s.id)
+  if (!entry || quitting || live()?.id !== s.id) return streams.delete(s.id)
+  entry.proc = null
+  const name = appName(s.app_id)
+  if (code !== 0 && entry.restarts < 3) { // dropped, not closed: reconnect inside the 5-minute grace
+    entry.restarts += 1
+    return openStream(s)
+  }
+  if (!state?.settings?.ws_confirm_exit) return (entry.keep = true)
+  const { response } = await dialog.showMessageBox({
+    type: 'question', title: name, message: `Save and stop ${name}?`,
+    detail: `Save and stop ends the session and billing.\nKeep running leaves ${name} open in the cloud (billing continues); show it again from ${brand.name}.`,
+    buttons: ['Save and stop', 'Keep running'], defaultId: 0, cancelId: 1, noLink: true,
+  })
+  if (response === 0) await stopSession(s.id)
+  else entry.keep = true
+}
+
 function syncAppWindows() {
   const s = live()
-  if (s?.state === 'running' && !appWindows.has(s.id)) openAppWindow(s)
+  if (s?.state === 'running' && !appWindows.has(s.id) && !streams.has(s.id)) openStream(s)
   for (const [id, win] of appWindows) {
     if (id === s?.id) continue
     appWindows.delete(id) // the session ended: its window goes with it
     if (!win.isDestroyed()) win.destroy()
+  }
+  for (const [id, entry] of streams) {
+    if (id === s?.id) continue
+    streams.delete(id)
+    entry.proc?.kill()
   }
 }
 
 function showAppWindow() {
   const s = live()
   if (!s || s.state !== 'running') return openControlCenter('overview')
-  if (!appWindows.has(s.id)) openAppWindow(s)
+  const entry = streams.get(s.id)
+  if (entry && !entry.proc) {
+    entry.restarts = 0
+    return openStream(s, { userAsked: true })
+  }
+  if (entry) return // the stream client's window is already open
+  if (!appWindows.has(s.id)) return openStream(s, { userAsked: true })
   const win = appWindows.get(s.id)
   win.show()
   win.focus()
@@ -267,9 +328,11 @@ function updateTray() {
 async function poll() {
   const before = state
   try {
-    const r = await fetch(`${API}/state`)
+    const r = await session.call('/state')
+    signedOut = r.status === 401
     state = r.ok ? await r.json() : null
     offlineNotified = false
+    syncDrive()
   } catch {
     // Offline: leave app windows alone, the 5-minute reconnect grace is running.
     if (live() && !offlineNotified) {
@@ -282,6 +345,28 @@ async function poll() {
   syncAppWindows()
   syncOverlay()
   updateTray()
+}
+
+// ---- cloud drive letter -----------------------------------------------------------------
+
+async function driveCreds() {
+  const r = await session.call('/drive/credentials')
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+
+function startDrive() {
+  driveStarted = true
+  const s = state?.settings ?? {}
+  drive.start(driveCreds, { letter: s.drive_letter || undefined, cacheGb: s.drive_cache_gb || 20, volumeName: `${brand.name} Drive` })
+}
+
+function syncDrive() {
+  if (state && !driveStarted) startDrive()
+  if (signedOut && driveStarted) {
+    driveStarted = false
+    drive.stop()
+  }
 }
 
 // ---- app lifecycle --------------------------------------------------------------------
@@ -311,6 +396,31 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   ipcMain.handle('offload', (_e, file, sha256) => verifyAndTrash(file, sha256, shell.trashItem))
+  ipcMain.handle('auth-get', () => session.get())
+  ipcMain.handle('auth-set', async (_e, tokens) => {
+    const ok = tokens === null || (tokens && typeof tokens.access_token === 'string' && typeof tokens.refresh_token === 'string')
+    if (!ok) return false
+    session.save(tokens)
+    if (!tokens) {
+      driveStarted = false
+      drive.stop()
+    }
+    await poll()
+    return true
+  })
+  ipcMain.handle('drive-status', () => ({ ...drive.status(), free: drive.freeLetters() }))
+  ipcMain.handle('drive-remount', () => startDrive())
+  ipcMain.on('open-checkout', (_e, url) => {
+    // Only the payment provider's hosted page or our own test checkout, never an arbitrary address.
+    try {
+      const u = new URL(url)
+      const ours = url.startsWith(`${API}/pay/`)
+      const provider = u.protocol === 'https:' && (/(^|\.)razorpay\.com$/.test(u.hostname) || u.hostname === 'rzp.io')
+      if (ours || provider) shell.openExternal(url)
+    } catch {
+      /* not a URL */
+    }
+  })
   ipcMain.on('open-control-center', (_e, section) => openControlCenter(typeof section === 'string' && ROUTE.test(section) ? section : undefined))
   ipcMain.on('open-main', (_e, route) => goTo(main, typeof route === 'string' ? route : undefined))
   ipcMain.on('show-app-window', showAppWindow)
@@ -321,10 +431,25 @@ if (!app.requestSingleInstanceLock()) {
     BrowserWindow.fromWebContents(e.sender)?.setIcon(nativeImage.createFromDataURL(dataUrl))
   })
 
+  app.on('will-quit', () => drive.stop())
+  drive.onChange((st) => {
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('drive-status', st)
+  })
+
   app.whenReady().then(() => {
+    session.load()
     if (process.platform === 'win32') app.setAppUserModelId(brand.name) // needed for Windows notifications
     // Start with Windows, quietly in the tray. Only for the installed app, never for a dev checkout.
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
+    // Auto-update for the installed app. electron-updater refuses an update not signed by the same publisher.
+    if (app.isPackaged) {
+      try {
+        require('electron-updater').autoUpdater.checkForUpdatesAndNotify()
+        setInterval(() => require('electron-updater').autoUpdater.checkForUpdatesAndNotify(), 6 * 3600 * 1000)
+      } catch (e) {
+        console.error('update check failed', e)
+      }
+    }
     createMain()
     createPanel()
     tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))

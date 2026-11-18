@@ -2,7 +2,7 @@ import { Activity, AppWindow as AppWindowIcon, Cpu, ExternalLink, Gauge, HardDri
 import { useEffect, useRef, useState } from 'react'
 import brand from '../../../../brand/brand.json'
 import icon from '../../../../brand/icon.png'
-import { api, downloadMbps, type Entry, explain, pingMs, type Session, type Settings, uploadMbps, type WalletData } from '../api'
+import { api, downloadMbps, type DriveStatus, type Entry, explain, pingMs, type Session, type Settings, uploadMbps, type WalletData } from '../api'
 import { Tick } from '../Shell'
 import { useStore } from '../store'
 import { AppIcon, Bar, bytes, Chip, clock, dateTime, EmptyState, Meter, rupees, rupeesShort, runway, type Tone } from '../ui'
@@ -292,8 +292,10 @@ function CCStorage() {
   }, [])
   const { used_bytes, quota_bytes } = s.storage
   const manage = () => (window.desktop ? window.desktop.openMain('drive') : go('drive'))
+  const letter = useDriveStatus()?.letter ?? 'D'
   return (
     <div className="grid">
+      <DriveLetter />
       <div className="figures">
         <div className="figure"><span className="label">Used</span><strong>{bytes(used_bytes)}</strong></div>
         <div className="figure"><span className="label">Available</span><strong>{bytes(Math.max(0, quota_bytes - used_bytes))}</strong></div>
@@ -303,10 +305,47 @@ function CCStorage() {
       <article className="card">
         <div className="row" style={{ justifyContent: 'space-between' }}><span className="label">Folders</span><button className="primary" onClick={manage}>Manage files</button></div>
         {folders === null ? <p className="muted">Loading…</p> : folders.length === 0 ? <p className="muted" style={{ marginTop: 10 }}>No folders yet.</p> : folders.map((f) => (
-          <div className="list-row" key={f.path}><span className="ftype folder"><HardDrive size={15} /></span><span><strong>{f.name}</strong><small>D:\{f.path.replace(/\//g, '\\')}</small></span></div>
+          <div className="list-row" key={f.path}><span className="ftype folder"><HardDrive size={15} /></span><span><strong>{f.name}</strong><small>{letter}:\{f.path.replace(/\//g, '\\')}</small></span></div>
         ))}
       </article>
     </div>
+  )
+}
+
+export function useDriveStatus() {
+  const [st, setSt] = useState<DriveStatus | null>(null)
+  useEffect(() => {
+    if (!window.desktop) return
+    window.desktop.driveStatus().then(setSt, () => {})
+    return window.desktop.onDriveStatus((next) => setSt((cur) => ({ ...cur, ...next })))
+  }, [])
+  return st
+}
+
+const DRIVE_TEXT: Record<DriveStatus['state'], string> = {
+  mounted: 'is in Explorer. Files you put there go to your cloud drive.',
+  mounting: 'is connecting…',
+  off: 'is not connected.',
+  error: 'stopped.',
+  not_installed: 'needs its driver.',
+  unsupported: 'needs Windows.',
+}
+
+/** The cloud drive's letter in Explorer (rclone + WinFsp, managed by the background service). */
+export function DriveLetter() {
+  const st = useDriveStatus()
+  if (!window.desktop) return <p className="muted">The drive letter appears when the desktop app is running.</p>
+  if (!st) return null
+  const tone: Tone = st.state === 'mounted' ? 'ok' : st.state === 'mounting' ? 'warn' : 'bad'
+  return (
+    <article className="card">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <span><span className="label">Drive letter</span><br /><strong>{st.letter ? `${st.letter}:` : 'Cloud Drive'}</strong> {DRIVE_TEXT[st.state]}</span>
+        <Chip tone={tone}>{st.state === 'mounted' ? 'Connected' : st.state === 'mounting' ? 'Connecting' : st.state === 'not_installed' ? 'Not installed' : 'Off'}</Chip>
+      </div>
+      {st.error && <p className="muted" style={{ marginTop: 8 }}>{st.error}</p>}
+      {(st.state === 'error' || st.state === 'off') && <button style={{ marginTop: 10 }} onClick={() => window.desktop?.remountDrive()}>Connect again</button>}
+    </article>
   )
 }
 

@@ -1,6 +1,7 @@
-import { Check, Unlink } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { api, ApiError, type CloudApp, downloadMbps, explain, pingMs, type Project, type Session, type State } from './api'
+import { api, ApiError, type CloudApp, downloadMbps, explain, loadTokens, pingMs, type Project, type Session, type State } from './api'
+import { SignIn } from './pages/SignIn'
 import { Dialog, rupees, rupeesShort, runway, StatusDot } from './ui'
 
 type Tone = 'ok' | 'bad'
@@ -24,7 +25,8 @@ type Ctx = {
   app: (id: string) => CloudApp | undefined
   project: (id: string | null) => Project | undefined
   /** Launch an app, alone or with a project. It opens as its own window, never inside Cura. */
-  open: (appId: string, projectId?: string) => Promise<void>
+  /** confirmed: the caller already asked to save and stop the running app (Home's own dialog). */
+  open: (appId: string, projectId?: string, confirmed?: boolean, openPath?: string) => Promise<void>
   stopSession: () => Promise<void>
   /** Bring the running app's window forward, or explain where it is when Cura runs in a browser. */
   showApp: () => void
@@ -53,20 +55,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [net, setNet] = useState<Ctx['net']>({ ping: null, mbps: null })
   const [launching, setLaunching] = useState(false)
 
+  const [signedOut, setSignedOut] = useState(false)
+  const [tokensLoaded, setTokensLoaded] = useState(false)
+
   const refresh = useCallback(async () => {
     try {
       setS(await api<State>('/state'))
       setOfflineSince(null)
-    } catch {
-      setOfflineSince((t) => t ?? Date.now())
+      setSignedOut(false)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        setSignedOut(true)
+        setS(null)
+        setOfflineSince(null)
+      } else setOfflineSince((t) => t ?? Date.now())
     }
   }, [])
 
   useEffect(() => {
+    loadTokens().then(() => setTokensLoaded(true))
+  }, [])
+
+  useEffect(() => {
+    if (!tokensLoaded || signedOut) return // the sign-in screen calls refresh() itself when done
     refresh()
     const id = setInterval(refresh, 2000)
     return () => clearInterval(id)
-  }, [refresh])
+  }, [refresh, tokensLoaded, signedOut])
 
   useEffect(() => {
     const on = () => setRoute(parseRoute())
@@ -119,7 +134,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await refresh()
     }
 
-    async function open(appId: string, projectId?: string) {
+    async function open(appId: string, projectId?: string, confirmed = false, openPath?: string) {
       const target = app(appId)
       if (!target || target.status !== 'available') return
       if (live) {
@@ -128,7 +143,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           else if (!window.desktop) setLaunching(true)
           return
         }
-        const ok = await confirm({
+        const ok = confirmed || await confirm({
           title: `${app(live.app_id)?.name} is still open`,
           body: `Cura runs one cloud app at a time. Save and stop ${app(live.app_id)?.name}, then open ${target.name}? Your work is saved first.`,
           action: `Save and open ${target.name}`,
@@ -138,7 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await stopSession()
       }
       try {
-        await api('/sessions', { app_id: appId, project_id: projectId ?? null })
+        await api('/sessions', { app_id: appId, project_id: projectId ?? null, open_path: openPath ?? null })
         await refresh()
         if (!window.desktop) setLaunching(true) // the desktop shell opens its own launch window
       } catch (e) {
@@ -172,17 +187,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     warned.current = low
   }, [s, toast])
 
+  if (signedOut) return <SignIn onDone={() => refresh()} />
   if (!value) {
     return (
-      <div className="boot">
+      <div className="legacy" style={{ height: '100%' }}><div className="boot">
         <div className="skeleton" style={{ width: 180, height: 22 }} />
         <p>{offlineSince ? 'Can\'t reach Cura right now. Retrying…' : 'Loading Cura…'}</p>
-      </div>
+      </div></div>
     )
   }
   return (
     <Store.Provider value={value}>
       {children}
+      <div className="legacy">
       {credits && <AddCredits opts={credits} onClose={() => setCredits(null)} />}
       {ask && <Confirm ask={ask} onDone={(ok) => { ask.done(ok); setAsk(null) }} />}
       <div className="toasts" aria-live="polite">
@@ -193,6 +210,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             {t.action && <button onClick={() => { t.action!.run(); setToasts((all) => all.filter((x) => x.id !== t.id)) }}>{t.action.label}</button>}
           </div>
         ))}
+      </div>
       </div>
     </Store.Provider>
   )
@@ -215,47 +233,84 @@ function Confirm({ ask, onDone }: { ask: ConfirmOpts; onDone: (ok: boolean) => v
   )
 }
 
+function openCheckout(url: string) {
+  if (window.desktop) window.desktop.openCheckout(url)
+  else window.open(url, '_blank', 'noopener')
+}
+
 function AddCredits({ opts, onClose }: { opts: CreditsOpts; onClose: () => void }) {
   const { s, refresh, toast, app, open } = useStore()
   const { me } = s
   const blender = app('blender')
   const target = opts.appId ? app(opts.appId) : blender
   const rate = target?.rate_paise_per_hour ?? blender?.rate_paise_per_hour ?? 6000
-  // One key per opened dialog, so a double click can never credit twice.
-  const idem = useRef(crypto.randomUUID())
+  const test = me.payments === 'mock'
   const [amount, setAmount] = useState(opts.need ? me.topup_amounts[0] : me.topup_amounts[2])
   const [custom, setCustom] = useState('')
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<number | null>(null)
+  const [waiting, setWaiting] = useState<{ id: string; url: string } | null>(null)
   const paise = custom ? Number(custom) * 100 : amount
   const tooLow = custom !== '' && paise < me.topup_min
   const tooHigh = custom !== '' && paise > me.topup_max
   const valid = paise >= me.topup_min && paise <= me.topup_max
   const short = opts.need ? Math.max(0, opts.need - me.balance_paise) : 0
 
+  // The payment happens on the provider's hosted page in the browser. Credit is only ever added by the
+  // provider's verified notification to the server, so this dialog just waits and watches.
   async function pay() {
     setBusy(true)
     try {
-      const r = await api<{ applied: boolean; balance_paise: number }>('/wallet/topup', { amount_paise: paise, idem_key: idem.current })
-      await refresh()
-      setAdded(r.balance_paise)
-      if (opts.appId) {
-        onClose()
-        toast(`${rupeesShort(paise)} test credits added.`)
-        open(opts.appId, opts.projectId)
-      }
+      const c = await api<{ id: string; checkout_url: string }>('/wallet/checkout', { amount_paise: paise })
+      setWaiting({ id: c.id, url: c.checkout_url })
+      openCheckout(c.checkout_url)
     } catch (e) {
-      toast(`${explain(e)} Nothing was added.`, 'bad')
+      toast(`${explain(e)} Nothing was charged.`, 'bad')
     } finally {
       setBusy(false)
     }
   }
 
-  if (!me.test_mode) {
+  useEffect(() => {
+    if (!waiting) return
+    let stop = false
+    const started = Date.now()
+    const check = async () => {
+      try {
+        const r = await api<{ status: string; balance_paise: number }>(`/wallet/checkout/${waiting.id}`)
+        if (stop) return
+        if (r.status === 'paid') {
+          await refresh()
+          setWaiting(null)
+          setAdded(r.balance_paise)
+          if (opts.appId) {
+            onClose()
+            toast(`${rupeesShort(paise)} added.`)
+            open(opts.appId, opts.projectId)
+          }
+          return
+        }
+        if (r.status === 'failed' || r.status === 'expired' || Date.now() - started > 20 * 60_000) {
+          setWaiting(null)
+          toast('The payment did not go through. Nothing was charged.', 'bad')
+          return
+        }
+      } catch {
+        /* offline for a moment: keep watching */
+      }
+      if (!stop) setTimeout(check, 2000)
+    }
+    check()
+    return () => {
+      stop = true
+    }
+  }, [waiting])
+
+  if (waiting) {
     return (
-      <Dialog title="Payments aren't connected yet" onClose={onClose} glow={false} footer={<button className="primary" style={{ width: '100%' }} onClick={onClose}>Close</button>}>
-        <div className="not-wired"><Unlink size={26} /></div>
-        <p className="muted">You can't add credits from this build. Nothing will be charged, and Cura never shows a payment as successful unless the payment provider confirms it.</p>
+      <Dialog title="Finish paying in your browser" onClose={onClose} glow={false} footer={<><button onClick={() => openCheckout(waiting.url)}>Open the payment page again</button><button onClick={onClose}>Close</button></>}>
+        <p className="muted">The {test ? 'test' : 'secure'} payment page opened in your browser. Pay {rupees(paise)} there with UPI. This window updates by itself as soon as the payment is confirmed. Nothing is added before that.</p>
+        <div className="skeleton" style={{ height: 6, marginTop: 18 }} />
       </Dialog>
     )
   }
@@ -265,8 +320,8 @@ function AddCredits({ opts, onClose }: { opts: CreditsOpts; onClose: () => void 
       <Dialog title="" onClose={onClose} glow={false}>
         <div style={{ textAlign: 'center' }}>
           <div className="success-mark"><Check size={40} /></div>
-          <h2 style={{ fontSize: 26, fontWeight: 500 }}>{rupees(paise)} test credits added</h2>
-          <p className="muted" style={{ margin: '8px 0 20px' }}>Test mode · no payment was taken · new balance <span className="num">{rupees(added)}</span></p>
+          <h2 style={{ fontSize: 26, fontWeight: 500 }}>{rupees(paise)} {test ? 'test credits' : 'credits'} added</h2>
+          <p className="muted" style={{ margin: '8px 0 20px' }}>{test ? 'Test payment · no money moved · ' : ''}new balance <span className="num">{rupees(added)}</span></p>
           <button className="primary" onClick={onClose}>Done</button>
         </div>
       </Dialog>
@@ -290,9 +345,9 @@ function AddCredits({ opts, onClose }: { opts: CreditsOpts; onClose: () => void 
       title={opts.need ? `Add credits to open ${target?.name}` : 'Add credits'}
       onClose={onClose}
       footer={opts.need ? (
-        <><button onClick={onClose}>Cancel</button><button className="primary grow" disabled={!valid || busy} onClick={pay}>Add {valid ? rupeesShort(paise) : ''} and open</button></>
+        <><button onClick={onClose}>Cancel</button><button className="primary grow" disabled={!valid || busy} onClick={pay}>Pay {valid ? rupeesShort(paise) : ''} and open</button></>
       ) : (
-        <button className="primary" style={{ width: '100%' }} disabled={!valid || busy} onClick={pay}>{busy ? 'Adding…' : `Add ${valid ? rupees(paise) : ''} test credits`}</button>
+        <button className="primary" style={{ width: '100%' }} disabled={!valid || busy} onClick={pay}>{busy ? 'Opening payment…' : `Pay ${valid ? rupees(paise) : ''} with UPI${test ? ' (test)' : ''}`}</button>
       )}
     >
       {opts.need ? (

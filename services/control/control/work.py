@@ -1,5 +1,4 @@
 """Projects and background render jobs."""
-import shutil
 import uuid
 
 from . import core, drive
@@ -23,7 +22,7 @@ def get_project(db, user_id, project_id):
 
 
 def projects(db, root, user_id):
-    sizes = drive.stats(root)["projects"]
+    sizes = root.stats()["projects"]
     rows = db.execute("SELECT * FROM projects WHERE user_id=? AND deleted_at IS NULL ORDER BY COALESCE(last_opened_at, updated_at) DESC", (user_id,))
     blank = {"size_bytes": 0, "file_count": 0, "thumb": None}
     return [{**{k: r[k] for k in ("id", "name", "app_id", "folder", "created_at", "updated_at", "last_opened_at")},
@@ -47,14 +46,11 @@ def create_project(db, root, now, user_id, name, app_id):
     name = name.strip()
     drive.check_name(name)
     _need_app(app_id)
-    (root / "Projects").mkdir(exist_ok=True)
-    folder = drive.resolve(root, f"Projects/{name}")
-    if folder.exists():
+    folder = f"Projects/{name}"
+    if root.exists(folder):
         raise GateError("project_exists", 409)
-    folder.mkdir()
     for sub in PROJECT_FOLDERS:
-        (folder / sub).mkdir()
-    drive.invalidate(root)
+        root.ensure_dir(f"{folder}/{sub}")
     project_id = uuid.uuid4().hex
     with db:
         db.execute("INSERT INTO projects(id, user_id, name, app_id, folder, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)",
@@ -68,7 +64,7 @@ def rename_project(db, root, now, user_id, project_id, name):
     if name == p["name"]:
         return
     try:
-        drive.move(root, p["folder"], f"Projects/{name}")
+        root.move(p["folder"], f"Projects/{name}")
     except drive.DriveError as e:
         if e.code == "exists":
             raise GateError("project_exists", 409) from e
@@ -82,25 +78,24 @@ def rename_project(db, root, now, user_id, project_id, name):
 
 def duplicate_project(db, root, now, user_id, project_id):
     p = get_project(db, user_id, project_id)
-    st = drive.stats(root)
+    st = root.stats()
     size = st["projects"].get(p["name"], {}).get("size_bytes", 0)
     if st["used"] + size > drive.QUOTA_BYTES:
         raise drive.DriveError(413, "quota_exceeded")
-    target = drive.unique(drive.resolve(root, f"Projects/{p['name']} copy"))
-    shutil.copytree(drive.resolve(root, p["folder"]), target)
-    drive.invalidate(root)
+    target = root.unique(f"Projects/{p['name']} copy").rpartition("/")[2]
+    root.copy_dir(p["folder"], f"Projects/{target}")
     new_id = uuid.uuid4().hex
     with db:
         db.execute("INSERT INTO projects(id, user_id, name, app_id, folder, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)",
-                   (new_id, user_id, target.name, p["app_id"], f"Projects/{target.name}", now, now))
-        core.audit(db, now, user_id, "project_created", new_id, name=target.name, copied_from=p["name"])
+                   (new_id, user_id, target, p["app_id"], f"Projects/{target}", now, now))
+        core.audit(db, now, user_id, "project_created", new_id, name=target, copied_from=p["name"])
     return new_id
 
 
 def delete_project(db, root, now, user_id, project_id):
     """Soft delete: the folder goes to the drive trash and render jobs still in flight are cancelled."""
     p = get_project(db, user_id, project_id)
-    entry = drive.trash(root, p["folder"]) if drive.resolve(root, p["folder"]).exists() else None
+    entry = root.trash(p["folder"]) if root.exists(p["folder"]) else None
     with db:
         if entry:
             db.execute("INSERT INTO trash(user_id, entry, original, project_id, created_at) VALUES(?, ?, ?, ?, ?)",
@@ -116,9 +111,9 @@ def restore_project(db, root, now, user_id, project_id):
     row = db.execute("SELECT entry FROM trash WHERE user_id=? AND project_id=?", (user_id, project_id)).fetchone()
     if not p or not row:
         raise GateError("not_restorable", 404)
-    if drive.resolve(root, p["folder"]).exists():
+    if root.exists(p["folder"]):
         raise GateError("project_exists", 409)
-    drive.restore(root, row["entry"], p["folder"])
+    root.restore(row["entry"], p["folder"])
     with db:
         db.execute("DELETE FROM trash WHERE user_id=? AND entry=?", (user_id, row["entry"]))
         db.execute("UPDATE projects SET deleted_at=NULL, updated_at=? WHERE id=?", (now, project_id))

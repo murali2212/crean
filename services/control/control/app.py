@@ -1,21 +1,26 @@
 """HTTP surface of the control plane. Run with: uvicorn control.app:create_app --factory"""
 import asyncio
 import logging
-import mimetypes
 import os
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import catalog, core, drive, work
+from . import auth, catalog, core, drive, nodes, payments, s3drive, storage_creds, work
 from .providers.mock import MockProvider
 
 log = logging.getLogger("control")
+PAGE = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>{title}</title>"
+        "<style>body{{font:16px system-ui;background:#E7E1D8;color:#1C1B1A;display:grid;place-items:center;min-height:100vh;margin:0}}"
+        "main{{background:#FBFAF7;border-radius:28px;padding:32px;max-width:420px}}button{{height:44px;padding:0 20px;border-radius:999px;"
+        "border:0;background:#1C1B1A;color:#FBFAF7;font:600 15px system-ui;cursor:pointer;margin-top:16px}}</style>"
+        "<main><h1 style='font-weight:600;font-size:24px;margin:0 0 8px'>{title}</h1><p>{body}</p></main>")
 Name = Field(min_length=1, max_length=200)
 DrivePath = Field(max_length=1000)
 
@@ -28,6 +33,23 @@ class TopUp(BaseModel):
 class Launch(BaseModel):
     app_id: str = Field(max_length=32)
     project_id: str | None = Field(default=None, max_length=32)
+    open_path: str | None = Field(default=None, max_length=1000)  # "Open in cloud" on a drive file
+
+
+class Checkout(BaseModel):
+    amount_paise: int
+
+
+class Email(BaseModel):
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class Code(Email):
+    code: str = Field(min_length=4, max_length=10)
+
+
+class Refresh(BaseModel):
+    refresh_token: str = Field(min_length=8, max_length=2000)
 
 
 class NewProject(BaseModel):
@@ -63,21 +85,56 @@ class NewRender(BaseModel):
     frame_end: int
 
 
-def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storage=None):
+def drive_factory(storage=None):
+    """Where user files live: the S3 bucket named in CONTROL_S3_BUCKET, else local disk under CONTROL_STORAGE."""
+    bucket = os.getenv("CONTROL_S3_BUCKET") if storage is None else None
+    if bucket:
+        s3, prefix = s3drive.client(), os.getenv("CONTROL_S3_PREFIX", "drive/")
+        log.info("drive: s3 bucket %s", bucket)
+        return lambda user_id: s3drive.S3Drive(s3, bucket, f"{prefix}{user_id}/")
+    base = Path(storage or os.getenv("CONTROL_STORAGE", "storage"))
+    return lambda user_id: drive.LocalDrive(base / user_id)
+
+
+def providers_from_env(dev, public_url):
+    kinds = [k.strip() for k in os.getenv("CONTROL_PROVIDERS", "mock" if dev else "").split(",") if k.strip()]
+    out = []
+    for kind in kinds:
+        if kind == "mock":
+            out += [MockProvider("mock-a", price=1500, latency_ms=18), MockProvider("mock-b", price=2800, latency_ms=25)]
+        elif kind == "aws":
+            from .providers.aws import AwsProvider
+            out.append(AwsProvider(os.getenv("AWS_REGION", "ap-south-1"), os.environ["CONTROL_AWS_NODE_AMI"], public_url, os.getenv("CONTROL_AWS_SUBNET")))
+        else:
+            raise RuntimeError(f"unknown provider {kind} in CONTROL_PROVIDERS")
+    if not out:
+        raise RuntimeError("No GPU provider configured. Set CONTROL_PROVIDERS (mock, aws).")
+    return out
+
+
+def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storage=None, creds_issuer=None,
+               payments_provider=None, auth_provider=None):
     env = env or os.getenv("CONTROL_ENV", "prod")
     dev = env == "dev"
     if tick_seconds is None:
         tick_seconds = float(os.getenv("CONTROL_TICK_SECONDS", "60"))
+    public_url = os.getenv("CONTROL_PUBLIC_URL", "http://127.0.0.1:8787")
     if providers is None:
-        if not dev:
-            raise RuntimeError("No real GPU provider is configured yet. Run with CONTROL_ENV=dev.")
-        providers = [MockProvider("mock-a", price=1500, latency_ms=18), MockProvider("mock-b", price=2800, latency_ms=25)]
+        providers = providers_from_env(dev, public_url)
     db = core.connect(db_path or os.getenv("CONTROL_DB", "control.db"))
-    storage = Path(storage or os.getenv("CONTROL_STORAGE", "storage"))
+    root_of = storage if callable(storage) else drive_factory(storage)
+    storage_base = Path(storage) if isinstance(storage, (str, Path)) else Path(os.getenv("CONTROL_STORAGE", "storage"))
+    creds = storage_creds.from_env(storage_base) if creds_issuer is None else creds_issuer
+    pay = payments.from_env(env, public_url) if payments_provider is None else payments_provider
+    signin = auth.from_env(env) if auth_provider is None else auth_provider
+
+    def drive_for_node(user_id):
+        # Machines in the mock cloud mount nothing; real machines get short-lived keys for the user's folder.
+        return creds.issue(user_id) if not all(getattr(p, "simulated", False) for p in providers) else core.simulated_drive(user_id)
 
     def tick_all():
         now = time.time()
-        core.tick(db, providers, now)
+        core.tick(db, providers, now, drive_for_node)
         work.tick_renders(db, now, simulate=dev)
 
     @asynccontextmanager
@@ -100,21 +157,23 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
 
     app = FastAPI(lifespan=lifespan)
     app.state.tick = tick_all
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["GET", "POST", "PUT"], allow_headers=["content-type"])
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["GET", "POST", "PUT"], allow_headers=["content-type", "authorization"])
 
     # Endpoints and dependencies are `async def` on purpose: everything touching the one SQLite connection
     # runs on the event loop, so there is no concurrent access. shortcut: revisit with a pool on Postgres.
 
-    async def current_user() -> str:
-        # shortcut: one local dev user, replace with verified Supabase JWTs before any real user exists.
-        if not dev:
-            raise HTTPException(401)
-        return core.ensure_user(db, time.time(), os.getenv("CONTROL_DEV_EMAIL", "dev@local"))
+    async def current_user(request: Request) -> str:
+        if signin is None:  # CONTROL_AUTH=none, development only: one local user
+            return core.ensure_user(db, time.time(), os.getenv("CONTROL_DEV_EMAIL", "dev@local"))
+        header = request.headers.get("authorization", "")
+        token = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("token", "")
+        try:
+            email = signin.verify(token)
+        except auth.AuthError:
+            raise HTTPException(401, "sign_in")
+        return core.ensure_user(db, time.time(), email.lower())
 
     User = Depends(current_user)
-
-    def root_of(user_id):
-        return drive.user_root(storage, user_id)
 
     @app.exception_handler(core.GateError)
     async def gate_error(request: Request, e: core.GateError):
@@ -126,7 +185,55 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
 
     @app.get("/health")
     async def health():
+        return {"ok": True, "auth": signin.name if signin else "none", "payments": pay.name,
+                "providers": [p.name for p in providers], "drive": type(creds).__name__}
+
+    # ---- sign-in ---------------------------------------------------------------
+
+    def no_auth():
+        if signin is None:
+            raise HTTPException(404, "sign-in is off in this development setup")
+
+    @app.post("/auth/code")
+    async def auth_code(body: Email):
+        no_auth()
+        try:
+            signin.send_code(body.email.lower())
+        except auth.AuthError as e:
+            raise HTTPException(400, str(e))
         return {"ok": True}
+
+    @app.post("/auth/verify")
+    async def auth_verify(body: Code):
+        no_auth()
+        try:
+            return signin.verify_code(body.email.lower(), body.code.strip())
+        except auth.AuthError:
+            raise HTTPException(401, "bad_code")
+
+    @app.post("/auth/refresh")
+    async def auth_refresh(body: Refresh):
+        no_auth()
+        try:
+            return signin.refresh(body.refresh_token)
+        except auth.AuthError:
+            raise HTTPException(401, "sign_in")
+
+    # ---- node agent ------------------------------------------------------------
+
+    @app.post("/agent/report")
+    async def agent_report(request: Request, report: dict):
+        header = request.headers.get("authorization", "")
+        try:
+            return nodes.agent_report(db, time.time(), header[7:] if header.lower().startswith("bearer ") else "", report, drive_for_node)
+        except nodes.AgentAuthError:
+            raise HTTPException(401)
+
+    # ---- drive credentials for the desktop drive letter (rclone + WinFsp) ------
+
+    @app.get("/drive/credentials")
+    async def drive_credentials(user_id: str = User):
+        return creds.issue(user_id)
 
     @app.get("/speedtest")
     async def speedtest(bytes: int = 1_000_000):
@@ -149,10 +256,11 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
         core.seen(db, now, user_id)  # this poll doubles as the app's heartbeat
         email = db.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()[0]
         s = db.execute("SELECT * FROM sessions WHERE user_id=? ORDER BY created_at DESC LIMIT 1", (user_id,)).fetchone()
-        st = drive.stats(root)
+        st = root.stats()
         return {
             "me": {"email": email, "name": email.split("@")[0], "balance_paise": core.balance(db, user_id),
                    "month_usage_paise": core.month_usage(db, user_id, now), "test_mode": dev,
+                   "payments": pay.name, "signed_in": signin is not None,
                    "topup_amounts": core.TOPUP_AMOUNTS, "topup_min": core.TOPUP_MIN, "topup_max": core.TOPUP_MAX},
             "apps": catalog.APPS,
             "categories": catalog.CATEGORIES,
@@ -187,6 +295,79 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
                 "FROM sessions WHERE user_id=? AND started_at IS NOT NULL ORDER BY created_at DESC LIMIT 100", (user_id,))],
         }
 
+    @app.post("/wallet/checkout", status_code=201)
+    async def checkout(body: Checkout, user_id: str = User):
+        """Start a top-up. The returned page is the payment provider's; credit arrives later by webhook."""
+        if not (core.TOPUP_MIN <= body.amount_paise <= core.TOPUP_MAX and body.amount_paise % 100 == 0):
+            raise HTTPException(422, "amount out of range")
+        ref = f"pay_{uuid.uuid4().hex[:20]}"
+        email = db.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()[0]
+        c = pay.create_checkout(ref, body.amount_paise, email, f"{public_url}/pay/return/{ref}")
+        with db:
+            db.execute("INSERT INTO payments(id, user_id, amount_paise, provider, provider_ref, status, checkout_url, created_at) "
+                       "VALUES(?, ?, ?, ?, ?, 'created', ?, ?)", (ref, user_id, body.amount_paise, pay.name, c["provider_ref"], c["checkout_url"], time.time()))
+        return {"id": ref, "checkout_url": c["checkout_url"]}
+
+    @app.get("/wallet/checkout/{ref}")
+    async def checkout_status(ref: str, user_id: str = User):
+        row = db.execute("SELECT id, amount_paise, status, created_at, paid_at FROM payments WHERE id=? AND user_id=?", (ref, user_id)).fetchone()
+        if not row:
+            raise HTTPException(404)
+        return {**dict(row), "balance_paise": core.balance(db, user_id)}
+
+    def apply_payment(event):
+        """Credit a verified payment once. The amount must match what the checkout asked for."""
+        row = db.execute("SELECT * FROM payments WHERE id=?", (event["ref"],)).fetchone()
+        if not row or row["amount_paise"] != event["amount_paise"]:
+            log.error("payment event does not match a checkout: %s", event)
+            return False
+        now = time.time()
+        applied = core.credit(db, now, row["user_id"], row["amount_paise"], "topup", f"pay:{pay.name}:{event['payment_id']}")
+        with db:
+            db.execute("UPDATE payments SET status='paid', paid_at=COALESCE(paid_at, ?) WHERE id=?", (now, row["id"]))
+        return applied
+
+    @app.post("/pay/{provider}/webhook")
+    async def payment_webhook(provider: str, request: Request):
+        if provider != pay.name:
+            raise HTTPException(404)
+        body = await request.body()
+        try:
+            event = pay.parse_webhook(body, request.headers.get("x-razorpay-signature") or request.headers.get("x-signature", ""))
+        except payments.InvalidSignature:
+            raise HTTPException(400, "bad signature")
+        if event:
+            apply_payment(event)
+        return {"ok": True}
+
+    @app.get("/pay/return/{ref}", response_class=HTMLResponse)
+    async def payment_return(ref: str):
+        return PAGE.format(title="Payment received", body="You can close this page and go back to the app. Credits appear as soon as the payment is confirmed.")
+
+    @app.get("/pay/mock/{ref}", response_class=HTMLResponse)
+    async def mock_checkout(ref: str):
+        if pay.name != "mock":
+            raise HTTPException(404)
+        row = db.execute("SELECT amount_paise, status FROM payments WHERE id=?", (ref,)).fetchone()
+        if not row:
+            raise HTTPException(404)
+        if row["status"] == "paid":
+            return PAGE.format(title="Already paid", body="This test payment is complete. You can close this page.")
+        return PAGE.format(title=f"Test payment · ₹{row['amount_paise'] / 100:,.2f}",
+                           body=f'This is the test checkout. No money moves. <form method="post" action="/pay/mock/{ref}/pay"><button>Pay with UPI (test)</button></form>')
+
+    @app.post("/pay/mock/{ref}/pay")
+    async def mock_pay(ref: str):
+        if pay.name != "mock":
+            raise HTTPException(404)
+        row = db.execute("SELECT amount_paise FROM payments WHERE id=?", (ref,)).fetchone()
+        if not row:
+            raise HTTPException(404)
+        body = pay.paid_event(ref, row["amount_paise"])
+        event = pay.parse_webhook(body, pay.sign(body))  # same signature check as a real webhook
+        apply_payment(event)
+        return RedirectResponse(f"/pay/return/{ref}", status_code=303)
+
     @app.post("/wallet/topup")
     async def topup(body: TopUp, user_id: str = User):
         # Dev stand-in for the payment webhook. Real credit only ever comes from a signature-verified webhook.
@@ -201,8 +382,19 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
 
     @app.post("/sessions", status_code=201)
     async def launch(body: Launch, user_id: str = User):
-        session_id = core.launch(db, providers, time.time(), user_id, body.app_id, body.project_id)
+        open_path = None
+        if body.open_path:
+            open_path = drive.clean(body.open_path)
+            if not root_of(user_id).exists(open_path):
+                raise HTTPException(404, "file not found")
+        session_id = core.launch(db, providers, time.time(), user_id, body.app_id, body.project_id, open_path)
         return core.view(db, providers, core.get_session(db, session_id))
+
+    @app.get("/sessions/{session_id}/connect")
+    async def stream_connect(session_id: str, request: Request, user_id: str = User):
+        """Where the stream client connects, with the one-time pairing PIN on the first call only."""
+        ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "")
+        return core.stream_connect(db, providers, time.time(), user_id, session_id, ip)
 
     @app.post("/sessions/{session_id}/stop")
     async def stop(session_id: str, user_id: str = User):
@@ -253,27 +445,27 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
 
     @app.get("/drive")
     async def drive_list(path: str = "", user_id: str = User):
-        return drive.listdir(root_of(user_id), path)
+        return root_of(user_id).listdir(path)
 
     @app.get("/drive/search")
     async def drive_search(q: str, path: str = "", user_id: str = User):
-        return drive.search(root_of(user_id), q[:100], path) if q.strip() else []
+        return root_of(user_id).search(q[:100], path) if q.strip() else []
 
     @app.get("/drive/recent")
     async def drive_recent(path: str = "", user_id: str = User):
-        return drive.recent(root_of(user_id), path)
+        return root_of(user_id).recent(path)
 
     @app.post("/drive/folder", status_code=201)
     async def drive_mkdir(body: PathBody, user_id: str = User):
-        return drive.mkdir(root_of(user_id), body.path)
+        return root_of(user_id).mkdir(body.path)
 
     @app.put("/drive/file", status_code=201)
     async def drive_upload(request: Request, path: str, user_id: str = User):
         root = root_of(user_id)
-        left = drive.QUOTA_BYTES - drive.stats(root)["used"]
+        left = drive.QUOTA_BYTES - root.stats()["used"]
         if int(request.headers.get("content-length") or 0) > left:
             raise drive.DriveError(413, "quota_exceeded")
-        saved = await drive.save(root, path, request.stream(), left)
+        saved = await root.save(path, request.stream(), left)
         with db:
             core.audit(db, time.time(), user_id, "file_uploaded", work.project_for_path(db, user_id, saved["path"]),
                        path=saved["path"], size=saved["size"])
@@ -281,25 +473,18 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
 
     @app.get("/drive/file")
     async def drive_download(path: str, inline: bool = False, user_id: str = User):
-        # shortcut: no auth on downloads beyond the dev user, use short-lived signed URLs with real accounts.
-        p = drive.resolve(root_of(user_id), path)
-        if not p.is_file():
-            raise drive.DriveError(404, "not_found")
-        mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
-        if inline and mime.split("/")[0] not in ("image", "video", "audio"):
-            mime = "text/plain; charset=utf-8"  # previews never let the browser run an uploaded HTML or script file
-        return FileResponse(p, media_type=mime, filename=p.name, content_disposition_type="inline" if inline else "attachment",
-                            headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"})
+        # shortcut: no auth on downloads beyond the dev user. On S3 this answers with a 5-minute signed link.
+        return root_of(user_id).download(path, inline)
 
     @app.post("/drive/move")
     async def drive_move(body: MoveBody, user_id: str = User):
         guard_project_folder(user_id, body.src)
-        return drive.move(root_of(user_id), body.src, body.dst)
+        return root_of(user_id).move(body.src, body.dst)
 
     @app.post("/drive/delete")
     async def drive_delete(body: PathBody, user_id: str = User):
         guard_project_folder(user_id, body.path)
-        entry = drive.trash(root_of(user_id), body.path)
+        entry = root_of(user_id).trash(body.path)
         with db:
             db.execute("INSERT INTO trash(user_id, entry, original, created_at) VALUES(?, ?, ?, ?)",
                        (user_id, entry, body.path.replace("\\", "/").strip("/"), time.time()))
@@ -310,14 +495,14 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
         row = db.execute("SELECT * FROM trash WHERE user_id=? AND entry=? AND project_id IS NULL", (user_id, body.entry)).fetchone()
         if not row:
             raise drive.DriveError(404, "not_found")
-        restored = drive.restore(root_of(user_id), row["entry"], row["original"])
+        restored = root_of(user_id).restore(row["entry"], row["original"])
         with db:
             db.execute("DELETE FROM trash WHERE user_id=? AND entry=?", (user_id, row["entry"]))
         return restored
 
     @app.post("/drive/empty-trash")
     async def drive_empty_trash(user_id: str = User):
-        drive.empty_trash(root_of(user_id))
+        root_of(user_id).empty_trash()
         with db:
             db.execute("DELETE FROM trash WHERE user_id=?", (user_id,))
         return {"ok": True}

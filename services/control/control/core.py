@@ -2,11 +2,13 @@
 import json
 import logging
 import math
+import secrets
 import sqlite3
 import uuid
 from datetime import datetime
 from pathlib import Path
 
+from . import nodes
 from .catalog import APP_BY_ID
 
 log = logging.getLogger("control")
@@ -30,8 +32,11 @@ SETTINGS_DEFAULTS = {
     "overlay_on_top": True,
     "keep_in_tray": True,  # closing the main window keeps Cura running in the tray
     "stream_quality": "auto",
+    "drive_letter": None,  # None: the first free letter from Z down
+    "drive_cache_gb": 20,  # local cache cap for the drive letter
 }
-SETTINGS_CHOICES = {"stream_quality": ("auto", "sharp", "smooth")}
+SETTINGS_CHOICES = {"stream_quality": ("auto", "sharp", "smooth"), "drive_letter": (None, *"EFGHIJKLMNOPQRSTUVWXYZ"),
+                    "drive_cache_gb": (5, 10, 20, 50, 100)}
 
 
 class GateError(Exception):
@@ -46,9 +51,22 @@ def connect(path):
     db = sqlite3.connect(path, check_same_thread=False)
     db.row_factory = sqlite3.Row
     db.executescript((Path(__file__).parent / "schema.sql").read_text())
-    if "last_seen_at" not in {r[1] for r in db.execute("PRAGMA table_info(sessions)")}:  # databases made before this column
-        db.execute("ALTER TABLE sessions ADD COLUMN last_seen_at REAL")
+    have = {r[1] for r in db.execute("PRAGMA table_info(sessions)")}
+    for col, kind in SESSION_COLUMNS.items():  # databases made before these columns
+        if col not in have:
+            db.execute(f"ALTER TABLE sessions ADD COLUMN {col} {kind}")
     return db
+
+
+SESSION_COLUMNS = {
+    "last_seen_at": "REAL",          # last time the desktop app checked in
+    "node_token_hash": "TEXT",       # the current machine's agent token, kept before the machine exists
+    "attempts": "INTEGER NOT NULL DEFAULT 0",  # machines tried; a failed health gate replaces the machine
+    "open_path": "TEXT",             # "Open in cloud" on a drive file: the app opens with it
+    "client_ip": "TEXT",             # stream ports are opened to this address only
+    "pair_pin": "TEXT",              # one-time stream pairing PIN
+    "pair_handed": "INTEGER NOT NULL DEFAULT 0",  # the desktop has fetched the PIN; it is never handed out twice
+}
 
 
 def audit(db, now, user_id, event, project_id=None, **detail):
@@ -143,14 +161,21 @@ def _provider(providers, name):
     return next((p for p in providers if p.name == name), None)
 
 
-def pick_provider(providers, gpu_class):
-    """Cheapest provider with capacity inside the latency budget, or None."""
-    ok = [p for p in providers if p.latency_ms <= LATENCY_BUDGET_MS and p.capacity(gpu_class)]
-    return min(ok, key=lambda p: p.price_paise_per_hour(gpu_class), default=None)
+def pick_provider(providers, gpu_class, scores=None, exclude=()):
+    """Cheapest provider with capacity inside the latency budget. Providers whose machines keep failing the
+    health gate (score below the floor) are only used when no other provider can take the launch."""
+    ok = [p for p in providers if p.name not in exclude and p.latency_ms <= LATENCY_BUDGET_MS and p.capacity(gpu_class)]
+    scores = scores or {}
+    trusted = [p for p in ok if scores.get(p.name, 1.0) >= nodes.SCORE_FLOOR]
+    return min(trusted or ok, key=lambda p: p.price_paise_per_hour(gpu_class), default=None)
 
 
 def get_session(db, session_id):
     return db.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
+
+
+def get_node(db, node_id):
+    return db.execute("SELECT * FROM nodes WHERE id=?", (node_id,)).fetchone() if node_id else None
 
 
 def _finish(db, now, session_id, state, reason):
@@ -160,7 +185,32 @@ def _finish(db, now, session_id, state, reason):
         audit(db, now, s["user_id"], f"session_{state}", s["project_id"], app=s["app_id"], reason=reason, charged_paise=s["charged_paise"])
 
 
-def launch(db, providers, now, user_id, app_id, project_id=None):
+def _destroy(db, providers, now, node_id, provider_name):
+    """Destroy a machine now. The row stays as the record of what ran."""
+    provider = _provider(providers, provider_name)
+    if provider:
+        provider.destroy_node(node_id)
+    with db:
+        db.execute("UPDATE nodes SET destroyed_at=? WHERE id=? AND destroyed_at IS NULL", (now, node_id))
+
+
+def _create_node(db, providers, now, s, provider):
+    """Make a machine for the session. The token row comes first, so a machine never exists without a way
+    to find it again (it is named after the session) and authenticate its agent."""
+    app = APP_BY_ID[s["app_id"]]
+    token, token_hash = nodes.new_token()
+    with db:
+        db.execute("UPDATE sessions SET provider=?, node_id=NULL, node_token_hash=?, attempts=attempts+1, rate_paise_per_hour=? WHERE id=?",
+                   (provider.name, token_hash, app["rate_paise_per_hour"], s["id"]))
+    node_id = provider.create_node(s["id"], app["gpu_class"], {"token": token, "session_id": s["id"]})
+    with db:
+        db.execute("UPDATE sessions SET node_id=? WHERE id=?", (node_id, s["id"]))
+        db.execute("INSERT INTO nodes(id, session_id, provider, token_hash, created_at) VALUES(?, ?, ?, ?, ?)",
+                   (node_id, s["id"], provider.name, token_hash, now))
+    return node_id
+
+
+def launch(db, providers, now, user_id, app_id, project_id=None, open_path=None):
     app = APP_BY_ID.get(app_id)
     if not app:
         raise GateError("unknown_app", 404)
@@ -177,25 +227,24 @@ def launch(db, providers, now, user_id, app_id, project_id=None):
         raise GateError("insufficient_credits", 402, need_paise=need, balance_paise=have)
     if over_limit(db, user_id, now, need):
         raise GateError("spending_limit", 402)
-    provider = pick_provider(providers, app["gpu_class"])
+    provider = pick_provider(providers, app["gpu_class"], nodes.scores(db))
     if not provider:
         raise GateError("no_capacity", 503)
 
     session_id = uuid.uuid4().hex
-    # Row first, node second: a crash between the two leaves a row the next tick cleans up, never an untracked node.
+    # Row first, machine second: a crash between the two leaves a row the next tick cleans up, never an untracked machine.
     with db:
         db.execute(
-            "INSERT INTO sessions(id, user_id, app_id, project_id, provider, state, rate_paise_per_hour, created_at, last_seen_at) "
-            "VALUES(?, ?, ?, ?, ?, 'starting', ?, ?, ?)",
-            (session_id, user_id, app_id, project_id, provider.name, rate, now, now),
+            "INSERT INTO sessions(id, user_id, app_id, project_id, provider, state, rate_paise_per_hour, created_at, last_seen_at, open_path) "
+            "VALUES(?, ?, ?, ?, ?, 'starting', ?, ?, ?, ?)",
+            (session_id, user_id, app_id, project_id, provider.name, rate, now, now, open_path),
         )
     try:
-        node_id = provider.create_node(session_id, app["gpu_class"])
+        _create_node(db, providers, now, get_session(db, session_id), provider)
     except Exception as e:
         _finish(db, now, session_id, "failed", "provider_error")
         raise GateError("no_capacity", 503) from e
     with db:
-        db.execute("UPDATE sessions SET node_id=? WHERE id=?", (node_id, session_id))
         if project_id:
             db.execute("UPDATE projects SET last_opened_at=? WHERE id=?", (now, project_id))
         audit(db, now, user_id, "session_launch", project_id, app=app_id)
@@ -221,65 +270,140 @@ def _charge(db, now, s):
 
 
 def stop(db, providers, now, s, reason):
-    """Final charge, save-and-destroy the node, then mark stopped. If the provider call fails the session
-    stays live and the next tick retries, so a node is never forgotten while it still costs money."""
+    """Final charge, then ask the machine to save and stop. Billing ends here. The machine is destroyed
+    once its agent reports the app saved and the drive flushed, or after SAVE_TIMEOUT_S (see `_teardown`)."""
     if s["state"] == "running":
         _charge(db, now, s)
-    provider = _provider(providers, s["provider"])
-    if provider and s["node_id"]:
-        provider.stop_node(s["node_id"])
-        provider.destroy_node(s["node_id"])
+    with db:
+        db.execute("UPDATE nodes SET stop_requested_at=? WHERE session_id=? AND destroyed_at IS NULL AND stop_requested_at IS NULL", (now, s["id"]))
     _finish(db, now, s["id"], "stopped", reason)
+
+
+def _replace(db, providers, now, s, node, reason):
+    """The machine failed the health gate or never got ready: destroy it, lower its provider's score, and try
+    another machine (another provider first). Nothing is billed: billing starts only at ready."""
+    _destroy(db, providers, now, node["id"], node["provider"])
+    with db:
+        nodes.penalize(db, now, node["provider"])
+        audit(db, now, s["user_id"], "node_replaced", s["project_id"], provider=node["provider"], reason=reason)
+    if s["attempts"] >= nodes.MAX_ATTEMPTS:
+        return _finish(db, now, s["id"], "failed", reason)
+    gpu = APP_BY_ID[s["app_id"]]["gpu_class"]
+    provider = pick_provider(providers, gpu, nodes.scores(db), exclude={node["provider"]}) or pick_provider(providers, gpu, nodes.scores(db))
+    if not provider:
+        return _finish(db, now, s["id"], "failed", reason)
+    try:
+        _create_node(db, providers, now, get_session(db, s["id"]), provider)
+    except Exception:
+        log.exception("replacement machine for %s could not be created", s["id"])
+        _finish(db, now, s["id"], "failed", "provider_error")
 
 
 def _tick_one(db, providers, now, s):
     provider = _provider(providers, s["provider"])
-    if not s["node_id"]:  # the API died between writing the row and creating the node
-        node = next((n for n in provider.list_nodes() if n["name"] == s["id"]), None) if provider else None
-        if not node:
+    if not s["node_id"]:  # the API died between asking for a machine and recording it
+        found = next((n for n in provider.list_nodes() if n["name"] == s["id"]), None) if provider else None
+        if not found or not s["node_token_hash"]:
             return _finish(db, now, s["id"], "failed", "launch_interrupted")
         with db:
-            db.execute("UPDATE sessions SET node_id=? WHERE id=?", (node["id"], s["id"]))
+            db.execute("UPDATE sessions SET node_id=? WHERE id=?", (found["id"], s["id"]))
+            db.execute("INSERT OR IGNORE INTO nodes(id, session_id, provider, token_hash, created_at) VALUES(?, ?, ?, ?, ?)",
+                       (found["id"], s["id"], provider.name, s["node_token_hash"], now))
         s = get_session(db, s["id"])
 
-    status = provider.status(s["node_id"])
-    if status["state"] in ("failed", "gone"):
-        # No final charge: we cannot tell when the node died (it may have been during our own outage),
+    node = get_node(db, s["node_id"])
+    vm = provider.status(s["node_id"]) if provider else {"state": "gone"}
+    if vm["state"] in ("failed", "gone"):
+        # No final charge: we cannot tell when the machine died (it may have been during our own outage),
         # so the user pays only up to the last tick that saw it alive.
-        provider.destroy_node(s["node_id"])
-        # shortcut: a node that fails the health gate ends the launch, replace it and retry automatically later.
+        _destroy(db, providers, now, s["node_id"], s["provider"])
         return _finish(db, now, s["id"], "failed", "node_failed")
 
     if s["state"] == "starting":
-        if status["state"] == "ready":  # billing starts only when the user can actually use the app
+        if node["health_ok"] == 0:
+            return _replace(db, providers, now, s, node, "health_gate")
+        if node["step"] == "failed" or now - node["created_at"] >= nodes.BOOT_TIMEOUT_S:
+            return _replace(db, providers, now, s, node, "boot_failed")
+        if node["step"] == "ready" and node["health_ok"] == 1:  # billing starts only when the user can use the app
             with db:
-                db.execute("UPDATE sessions SET state='running', started_at=? WHERE id=?", (now, s["id"]))
+                db.execute("UPDATE sessions SET state='running', started_at=?, pair_pin=?, pair_handed=0 WHERE id=?",
+                           (now, f"{secrets.randbelow(10000):04d}", s["id"]))
+                nodes.reward(db, now, s["provider"])
         return
+
+    # Dead-man lease, seen from this side: an agent that stopped reporting has saved and powered off by now.
+    if node["reported_at"] is not None and now - node["reported_at"] > nodes.LEASE_S:
+        _destroy(db, providers, now, s["node_id"], s["provider"])
+        return _finish(db, now, s["id"], "failed", "node_lost")
     if _charge(db, now, s) <= 0:
         return stop(db, providers, now, get_session(db, s["id"]), "balance")
     if over_limit(db, s["user_id"], now):
         return stop(db, providers, now, get_session(db, s["id"]), "limit")
-    if status["gpu_busy"]:  # never cut off an export or render in progress
+    if node["app_exited"]:  # quit from the app's own menu: save and stop
+        return stop(db, providers, now, get_session(db, s["id"]), "app_closed")
+    if node["gpu_busy"]:  # never cut off an export or render in progress
         return
-    if status["idle_seconds"] >= IDLE_LIMIT_S:
+    if (node["idle_seconds"] or 0) >= IDLE_LIMIT_S:
         return stop(db, providers, now, get_session(db, s["id"]), "idle")
     if now - (s["last_seen_at"] or now) >= RECONNECT_GRACE_S:
         return stop(db, providers, now, get_session(db, s["id"]), "disconnected")
 
 
-def tick(db, providers, now):
-    """Run every minute: advance launches, meter running sessions, stop on zero balance or idle, destroy orphans."""
+def _teardown(db, providers, now):
+    """Machines asked to save and stop: destroy each once its agent says saved, or after the timeout."""
+    for n in db.execute("SELECT * FROM nodes WHERE stop_requested_at IS NOT NULL AND destroyed_at IS NULL").fetchall():
+        if n["step"] in ("saved", "failed", "off") or now - n["stop_requested_at"] >= nodes.SAVE_TIMEOUT_S:
+            _destroy(db, providers, now, n["id"], n["provider"])
+
+
+def simulated_drive(user_id):
+    """Storage credentials for machines in the mock cloud, which mount nothing."""
+    return {"kind": "simulated", "user": user_id}
+
+
+def tick(db, providers, now, drive_creds=simulated_drive):
+    """Run every minute (and on demand): advance launches, meter running sessions, stop on zero balance,
+    idle or lost machines, finish teardowns, destroy orphans."""
+    for p in providers:  # the mock cloud runs its simulated agents here; real agents report over HTTP
+        pump = getattr(p, "pump", None)
+        if pump:
+            pump(lambda token, report: nodes.agent_report(db, now, token, report, drive_creds))
     for s in db.execute(f"SELECT * FROM sessions WHERE {ACTIVE_SQL}").fetchall():
         try:
             _tick_one(db, providers, now, s)
         except Exception:
             log.exception("tick failed for session %s", s["id"])
+    _teardown(db, providers, now)
+    known = {r[0] for r in db.execute(f"SELECT node_id FROM sessions WHERE {ACTIVE_SQL} AND node_id IS NOT NULL")}
+    known |= {r[0] for r in db.execute("SELECT id FROM nodes WHERE destroyed_at IS NULL")}
     live = {r[0] for r in db.execute(f"SELECT id FROM sessions WHERE {ACTIVE_SQL}")}
     for provider in providers:
         for node in provider.list_nodes():
-            if node["name"] not in live:
+            if node["id"] not in known and node["name"] not in live:
                 log.warning("destroying orphan node %s on %s", node["id"], provider.name)
                 provider.destroy_node(node["id"])
+
+
+def stream_connect(db, providers, now, user_id, session_id, ip):
+    """Connection broker: open the machine's stream ports to the user's current address only, and hand the
+    one-time pairing PIN to the desktop exactly once. Called again whenever the user's address may change."""
+    s = get_session(db, session_id)
+    if not s or s["user_id"] != user_id:
+        raise GateError("unknown_session", 404)
+    if s["state"] != "running":
+        raise GateError("not_ready", 409)
+    provider = _provider(providers, s["provider"])
+    if s["client_ip"] != ip:
+        provider.allow_stream(s["node_id"], ip)
+        with db:
+            db.execute("UPDATE sessions SET client_ip=? WHERE id=?", (ip, session_id))
+    pin = None
+    if s["pair_pin"] and not s["pair_handed"]:
+        pin = s["pair_pin"]
+        with db:
+            db.execute("UPDATE sessions SET pair_handed=1 WHERE id=?", (session_id,))
+    vm = provider.status(s["node_id"])
+    return {"address": vm.get("address"), "app": APP_BY_ID[s["app_id"]]["name"], "pair_pin": pin, "simulated": not vm.get("address")}
 
 
 def view(db, providers, s):
@@ -287,9 +411,10 @@ def view(db, providers, s):
     out = {k: s[k] for k in ("id", "app_id", "project_id", "provider", "state", "stop_reason", "rate_paise_per_hour",
                              "charged_paise", "created_at", "started_at", "ended_at")}
     out["minutes_left"] = balance(db, s["user_id"]) * 60 // s["rate_paise_per_hour"]
-    provider = _provider(providers, s["provider"])
-    status = provider.status(s["node_id"]) if s["state"] in ("starting", "running") and s["node_id"] and provider else None
-    out["step"] = status["state"] if status else None
-    out["idle_seconds"] = status["idle_seconds"] if status and status["state"] == "ready" else None
-    out["metrics"] = status.get("metrics") if status else None
+    node = get_node(db, s["node_id"]) if s["state"] in ("starting", "running") else None
+    step = node["step"] if node else None
+    out["step"] = {"booting": "provisioning", "saved": "ready"}.get(step, step)
+    out["idle_seconds"] = node["idle_seconds"] if node and node["step"] == "ready" else None
+    out["metrics"] = json.loads(node["metrics"]) if node and node["metrics"] else None
+    out["attempts"] = s["attempts"]
     return out

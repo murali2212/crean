@@ -1,8 +1,12 @@
-import { ChevronRight, CloudUpload, Download, Eye, Folder, FolderInput, FolderPlus, Info, Pencil, Search, Trash2, Upload } from 'lucide-react'
+import { ChevronRight, CloudUpload, Download, Eye, Folder, FolderInput, FolderPlus, Info, MonitorPlay, Pencil, Search, Trash2, Upload } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, type Entry, explain, fileUrl, upload } from './api'
 import { useStore } from './store'
 import { ago, Bar, bytes, dateTime, Dialog, EmptyState, join, Menu, nameError, parentOf, Skeleton } from './ui'
+
+/** Which cloud app opens a drive file with "Open in cloud" (plan S3). */
+const OPENS_WITH: Record<string, string> = { blend: 'blender', drp: 'resolve', mp4: 'resolve', mov: 'resolve', mxf: 'resolve', braw: 'resolve', r3d: 'resolve', mkv: 'resolve' }
+export const cloudAppFor = (name: string) => OPENS_WITH[name.split('.').pop()?.toLowerCase() ?? '']
 
 const KINDS: Record<string, string[]> = {
   image: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg', 'exr', 'hdr', 'tif', 'tiff'],
@@ -32,7 +36,7 @@ export function FileBrowser({ base = '', path: controlled, onPath, rootLabel = '
   onPath?: (p: string) => void
   rootLabel?: string
 }) {
-  const { s, refresh, toast, confirm } = useStore()
+  const { s, refresh, toast, confirm, app, open } = useStore()
   const [inner, setInner] = useState(base)
   const path = controlled ?? inner
   const setPath = onPath ?? setInner
@@ -142,6 +146,7 @@ export function FileBrowser({ base = '', path: controlled, onPath, rootLabel = '
     }
   }
   const menuFor = (e: Entry) => [
+    !e.is_dir && cloudAppFor(e.name) ? { label: `Open in cloud (${app(cloudAppFor(e.name)!)?.name})`, icon: <MonitorPlay size={16} />, onClick: () => open(cloudAppFor(e.name)!, undefined, false, e.path) } : null,
     e.is_dir ? null : { label: 'Preview', icon: <Eye size={16} />, onClick: () => setDialog({ kind: 'preview', e }) },
     e.is_dir ? null : { label: 'Download', icon: <Download size={16} />, onClick: () => Object.assign(document.createElement('a'), { href: fileUrl(e.path) }).click() },
     { label: 'Rename', icon: <Pencil size={16} />, onClick: () => setDialog({ kind: 'rename', e }) },

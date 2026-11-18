@@ -85,6 +85,8 @@ export type State = {
     balance_paise: number
     month_usage_paise: number
     test_mode: boolean
+    /** Payment provider behind checkout: "mock" is the built-in test checkout. */
+    payments: string
     topup_amounts: number[]
     topup_min: number
     topup_max: number
@@ -145,12 +147,59 @@ export function explain(e: unknown): string {
   return 'Can\'t reach the server. Check your connection.'
 }
 
-/** GET when `body` is omitted, POST otherwise. */
+export type Tokens = { access_token: string; refresh_token: string; expires_at: number }
+let tokens: Tokens | null = null
+
+/** Load the saved sign-in: from the desktop service (encrypted on disk), or this browser tab in development. */
+export async function loadTokens() {
+  try {
+    tokens = window.desktop ? await window.desktop.getAuth() : JSON.parse(sessionStorage.getItem('tokens') ?? 'null')
+  } catch {
+    tokens = null
+  }
+}
+
+export async function saveTokens(next: Tokens | null) {
+  tokens = next
+  if (window.desktop) await window.desktop.setAuth(next)
+  else if (next) sessionStorage.setItem('tokens', JSON.stringify(next))
+  else sessionStorage.removeItem('tokens')
+}
+
+const authHeader = (): Record<string, string> => (tokens ? { authorization: `Bearer ${tokens.access_token}` } : {})
+
+let refreshing: Promise<boolean> | null = null
+async function refreshTokens(): Promise<boolean> {
+  if (!tokens) return false
+  refreshing ??= (async () => {
+    try {
+      const r = await fetch(BASE + '/auth/refresh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: tokens!.refresh_token }) })
+      if (!r.ok) {
+        // The desktop service may already have refreshed with the same (one-time) refresh token.
+        if (window.desktop) {
+          await loadTokens()
+          return !!tokens
+        }
+        await saveTokens(null)
+        return false
+      }
+      await saveTokens(await r.json())
+      return true
+    } finally {
+      setTimeout(() => (refreshing = null), 0)
+    }
+  })()
+  return refreshing
+}
+
+/** GET when `body` is omitted, POST otherwise. A 401 refreshes the sign-in once and retries. */
 export async function api<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetch(
+  const send = () => fetch(
     BASE + path,
-    body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+    body === undefined ? { headers: authHeader() } : { method: 'POST', headers: { 'content-type': 'application/json', ...authHeader() }, body: JSON.stringify(body) },
   )
+  let r = await send()
+  if (r.status === 401 && (await refreshTokens())) r = await send()
   const data = await r.json().catch(() => null)
   if (!r.ok) throw new ApiError(r.status, data)
   return data
@@ -160,6 +209,7 @@ export function upload(path: string, file: File, onProgress: (fraction: number) 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', `${BASE}/drive/file?path=${encodeURIComponent(path)}`)
+    if (tokens) xhr.setRequestHeader('authorization', `Bearer ${tokens.access_token}`)
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
     xhr.onerror = () => reject(new ApiError(0, null))
     xhr.onload = () => {
@@ -176,7 +226,9 @@ export function upload(path: string, file: File, onProgress: (fraction: number) 
   })
 }
 
-export const fileUrl = (path: string, inline = false) => `${BASE}/drive/file?path=${encodeURIComponent(path)}${inline ? '&inline=true' : ''}`
+// Images, video and downloads can't send headers, so the token rides in the query string of our own API only.
+export const fileUrl = (path: string, inline = false) =>
+  `${BASE}/drive/file?path=${encodeURIComponent(path)}${inline ? '&inline=true' : ''}${tokens ? `&token=${encodeURIComponent(tokens.access_token)}` : ''}`
 
 export async function pingMs(): Promise<number> {
   const t = performance.now()
@@ -196,6 +248,8 @@ export async function uploadMbps(bytes = 500_000): Promise<number> {
   return (bytes * 8) / ((performance.now() - t) / 1000) / 1e6
 }
 
+export type DriveStatus = { state: 'off' | 'mounting' | 'mounted' | 'error' | 'not_installed' | 'unsupported'; letter: string | null; error: string | null; free?: string[] }
+
 declare global {
   interface Window {
     /** Present only inside the desktop app (Electron preload). */
@@ -212,6 +266,13 @@ declare global {
       hideTrayPanel(): void
       /** Give this window its own taskbar icon (a PNG data URL). */
       setWindowIcon(dataUrl: string): void
+      getAuth(): Promise<Tokens | null>
+      setAuth(tokens: Tokens | null): Promise<boolean>
+      /** Open the payment provider's hosted checkout in the default browser. */
+      openCheckout(url: string): void
+      driveStatus(): Promise<DriveStatus>
+      remountDrive(): Promise<void>
+      onDriveStatus(fn: (s: DriveStatus) => void): () => void
     }
   }
 }

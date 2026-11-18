@@ -10,3 +10,6 @@ __pycache__/
 **/graphify-out/cache/
 storage/
 graphify-out/.graphify_chunk_*.json
+apps/desktop/release/
+apps/desktop/vendor/*
+!apps/desktop/vendor/README.md

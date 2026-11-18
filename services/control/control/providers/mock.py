@@ -1,14 +1,23 @@
-"""Stands in for a real GPU cloud so the control plane can be built and tested before an account exists."""
-import math
+"""Stands in for a real GPU cloud so everything else can be built and tested before an account exists.
+
+The machines are simulated, but each runs the real node agent (agent/nodeagent) with simulated hardware,
+so launches go through the same health gate, lease and save-and-stop path as on a real cloud.
+"""
 import time
 import uuid
 
+from nodeagent.simulated import SimulatedMachine, simulated_agent
+
 
 class MockProvider:
+    simulated = True
+
     def __init__(self, name, price, latency_ms, boot_seconds=6.0, clock=time.time, has_capacity=True):
         self.name, self.price, self.latency_ms = name, price, latency_ms
         self.boot_seconds, self.clock, self.has_capacity = boot_seconds, clock, has_capacity
         self.nodes: dict[str, dict] = {}
+        self.allowed_ips: dict[str, str] = {}
+        self.bad_gpu = False  # new machines report a smaller GPU than ordered (health gate test)
 
     def capacity(self, gpu_class):
         return self.has_capacity
@@ -16,34 +25,40 @@ class MockProvider:
     def price_paise_per_hour(self, gpu_class):
         return self.price
 
-    def create_node(self, name, gpu_class):
+    def create_node(self, name, gpu_class, bootstrap=None):
         node_id = f"{self.name}-{uuid.uuid4().hex[:8]}"
-        self.nodes[node_id] = {"name": name, "gpu_class": gpu_class, "created": self.clock(),
-                               "last_input": None, "gpu_busy": False, "failed": False}
+        machine = SimulatedMachine(gpu_class, self.clock)
+        machine.bad_gpu = self.bad_gpu
+        self.nodes[node_id] = {"name": name, "gpu_class": gpu_class, "created": self.clock(), "failed": False,
+                               "machine": machine, "token": (bootstrap or {}).get("token"), "agent": None}
         return node_id
 
     def status(self, node_id):
+        """Machine-level state only. Readiness, idle time and readings come from the agent's reports."""
         n = self.nodes.get(node_id)
         if not n:
-            return {"state": "gone", "idle_seconds": 0.0, "gpu_busy": False, "address": None, "metrics": None}
-        now, boot = self.clock(), self.boot_seconds
-        age = now - n["created"]
+            return {"state": "gone", "address": None}
         if n["failed"]:
-            state = "failed"
-        else:
-            state = "provisioning" if age < boot / 3 else "verifying" if age < 2 * boot / 3 else "preparing" if age < boot else "ready"
-        idle = now - (n["last_input"] or n["created"] + boot)
-        vram = int(n["gpu_class"].split("-")[1])
+            return {"state": "failed", "address": None}
+        running = self.clock() - n["created"] >= self.boot_seconds / 3
+        return {"state": "running" if running else "provisioning", "address": None}
 
-        def wave(period, low, high):  # made-up numbers that move, flagged as simulated below
-            return round(low + (high - low) * (0.5 + 0.5 * math.sin(now / period)), 1)
+    def pump(self, report):
+        """Run each booted machine's agent once. `report(token, body)` is the control plane's agent endpoint."""
+        self._report = report  # agents always talk to the latest one (it carries the current time)
+        for n in list(self.nodes.values()):
+            if not n["token"] or n["failed"] or n["machine"].off or self.clock() - n["created"] < self.boot_seconds:
+                continue
+            if n["agent"] is None:
+                token = n["token"]
+                n["agent"] = simulated_agent(n["machine"], lambda body, token=token: self._report(token, body))
+            try:
+                n["agent"].run_once()
+            except Exception:  # an unknown token after destroy, for example: the agent just stops
+                n["machine"].off = True
 
-        metrics = {"simulated": True, "gpu_model": f"Simulated GPU, {vram} GB", "gpu_util": wave(7, 20, 85),
-                   "vram_used_gb": wave(11, 3, vram * 0.7), "vram_total_gb": vram, "cpu_util": wave(5, 10, 60),
-                   "ram_used_gb": wave(13, 6, 20), "ram_total_gb": 32, "gpu_temp_c": wave(17, 48, 71),
-                   "cpu_model": "Simulated 8-core CPU", "cpu_cores": 8}
-        return {"state": state, "idle_seconds": max(0.0, idle), "gpu_busy": n["gpu_busy"], "address": None,
-                "metrics": metrics if state == "ready" else None}
+    def allow_stream(self, node_id, ip):
+        self.allowed_ips[node_id] = ip
 
     def stop_node(self, node_id):
         pass

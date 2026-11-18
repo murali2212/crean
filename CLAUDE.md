@@ -15,13 +15,15 @@ The plans in `docs/` say Cura; "Evify" was the earlier working name. Round 5 (20
 - Secrets in `.env` only (gitignored).
 
 ## Layout
-- `services/control/` FastAPI control plane. `control/core.py` holds wallet, launch gate, meter. `control/providers/` has one file per GPU cloud.
-- `apps/desktop/` Electron + React launcher.
+- `services/control/` FastAPI control plane. `control/core.py`: wallet, launch gate, meter, reconciler. `control/nodes.py`: agent reports, health gate, lease, provider scores. `control/providers/` one file per GPU cloud (mock, aws). Adapters with mocks: `payments.py` (Razorpay), `storage_creds.py` (S3 STS), `auth.py` (Supabase).
+- `agent/` node agent (stdlib Python) that runs on every GPU machine; the mock cloud runs it with simulated hardware.
+- `images/windows-node/build.ps1` prepares the node image. `docs/CONNECT_PROVIDERS.md`: what to set to switch each mock to the real provider.
+- `apps/desktop/` Electron + React. `electron/`: background service (`main.cjs`), sign-in tokens (`session.cjs`), drive letter (`drive.cjs`, rclone + WinFsp), stream client (`stream.cjs`, Moonlight). UI rebuilt from the design files lives in `src/design.tsx`, `src/theme.css`, `src/pages/HomeScreen.tsx`; screens not yet rebuilt render inside `.legacy` with `styles.css`.
 - `brand/` name and logos.
 
 ## Run (dev)
 ```bash
-uv run --directory services/control --env-file dev.env python -m uvicorn control.app:create_app --factory --port 8787
+uv run --directory services/control --env-file dev.env --env-file .env python -m uvicorn control.app:create_app --factory --port 8787
 ```
 ```bash
 npm --prefix apps/desktop run dev
@@ -29,7 +31,7 @@ npm --prefix apps/desktop run dev
 ```bash
 npm --prefix apps/desktop run app
 ```
-Tests: `uv run --directory services/control pytest -q`
+Tests: `uv run --directory services/control pytest -q` and `uv run --directory agent --with pytest pytest -q`
 
 ## Known shortcuts (search the code for `shortcut:`)
-SQLite instead of Supabase Postgres, one local dev user instead of real auth, mock GPU providers, dev top-up instead of Razorpay, launcher loads the Vite dev server.
+SQLite instead of Supabase Postgres, drive on local disk unless CONTROL_S3_BUCKET is set in `services/control/.env`, one local dev user (`CONTROL_AUTH=none`; `mock` tries the sign-in flow), mock GPU cloud, mock payments (test checkout page), dev checkout loads the Vite dev server.

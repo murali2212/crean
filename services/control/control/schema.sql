@@ -92,3 +92,46 @@ CREATE TABLE IF NOT EXISTS audit_log (
   event TEXT NOT NULL,
   detail TEXT
 );
+
+-- One row per cloud machine. The agent on it authenticates with a one-time token (only its hash is kept)
+-- and reports here; the control plane never trusts these reports for billing (plan S7).
+CREATE TABLE IF NOT EXISTS nodes (
+  id TEXT PRIMARY KEY,               -- the provider's machine id
+  session_id TEXT NOT NULL REFERENCES sessions(id),
+  provider TEXT NOT NULL,
+  token_hash TEXT UNIQUE NOT NULL,
+  created_at REAL NOT NULL,
+  step TEXT NOT NULL DEFAULT 'booting',  -- booting | verifying | preparing | ready | saved | failed | off
+  health TEXT,                       -- the agent's health report (JSON)
+  health_ok INTEGER,                 -- NULL until checked, then 0 or 1
+  health_problems TEXT,
+  idle_seconds REAL,
+  gpu_busy INTEGER NOT NULL DEFAULT 0,
+  app_exited INTEGER NOT NULL DEFAULT 0,
+  metrics TEXT,
+  reported_at REAL,
+  lease_until REAL,                  -- the agent saves and shuts down by itself if it cannot renew by then
+  stop_requested_at REAL,            -- save-and-stop asked; destroyed once the agent says saved, or after a timeout
+  destroyed_at REAL
+);
+
+-- Machines that fail the health gate lower their provider's score; low scores are skipped (plan S6).
+CREATE TABLE IF NOT EXISTS provider_scores (
+  provider TEXT PRIMARY KEY,
+  score REAL NOT NULL,
+  failures INTEGER NOT NULL DEFAULT 0,
+  updated_at REAL NOT NULL
+);
+
+-- A top-up checkout. Credit is only ever added from a signature-verified payment provider event.
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY,               -- our reference, sent to the provider
+  user_id TEXT NOT NULL REFERENCES users(id),
+  amount_paise INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  provider_ref TEXT,                 -- the provider's order or link id
+  status TEXT NOT NULL CHECK (status IN ('created', 'paid', 'failed', 'expired')),
+  checkout_url TEXT,
+  created_at REAL NOT NULL,
+  paid_at REAL
+);

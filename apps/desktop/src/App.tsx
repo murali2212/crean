@@ -1,5 +1,6 @@
 import { Billing, Drive, Settings } from './pages/Account'
-import { Applications, Home } from './pages/Home'
+import { Applications } from './pages/Home'
+import { Home } from './pages/HomeScreen'
 import { ControlCenter } from './pages/Machine'
 import { AppWindow, LaunchDialog, LaunchFlow, Overlay, TrayPanel } from './pages/Panels'
 import { ProjectDetail, Projects } from './pages/Projects'
@@ -10,11 +11,12 @@ import { useStore } from './store'
 export function App() {
   const { route, launching } = useStore()
   // Separate windows the background service opens. None of them ever hosts an app.
-  if (route[0] === 'tray') return <TrayPanel />
-  if (route[0] === 'overlay') return <Overlay />
-  if (route[0] === 'appwindow') return <AppWindow />
-  if (route[0] === 'launch') return <LaunchFlow />
-  if (route[0] === 'control') return <ControlCenter />
+  // These windows are not rebuilt to the design files yet, so they keep the older styles.
+  if (route[0] === 'tray') return <div className="legacy" style={{ height: '100%' }}><TrayPanel /></div>
+  if (route[0] === 'overlay') return <div className="legacy" style={{ height: '100%' }}><Overlay /></div>
+  if (route[0] === 'appwindow') return <div className="legacy" style={{ height: '100%' }}><AppWindow /></div>
+  if (route[0] === 'launch') return <div className="legacy" style={{ height: '100%' }}><LaunchFlow /></div>
+  if (route[0] === 'control') return <div className="legacy" style={{ height: '100%' }}><ControlCenter /></div>
   return (
     <>
       <Shell>
@@ -27,7 +29,7 @@ export function App() {
                     : route[0] === 'settings' ? <Settings />
                       : <Home />}
       </Shell>
-      {launching && <LaunchDialog />}
+      {launching && <div className="legacy"><LaunchDialog /></div>}
     </>
   )
 }

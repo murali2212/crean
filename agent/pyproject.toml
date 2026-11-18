@@ -1,0 +1,20 @@
+[project]
+name = "nodeagent"
+version = "0.1.0"
+description = "Runs on every cloud GPU machine: health gate, drive mount, app start and save, live readings, lease."
+requires-python = ">=3.11"
+dependencies = []  # standard library only, so the node image needs nothing but Python
+
+[project.scripts]
+nodeagent = "nodeagent.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
