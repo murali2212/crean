@@ -1,4 +1,8 @@
 {
   "name": "Cura",
-  "tagline": "The upgrade for your laptop"
+  "tagline": "The upgrade for your laptop",
+  "legal_name": "[Registered company name]",
+  "privacy_email": "[privacy@your-domain.in]",
+  "grievance_officer": "[Name of the Grievance Officer]",
+  "postal_address": "[Registered office address]"
 }

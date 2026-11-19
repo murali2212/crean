@@ -135,3 +135,33 @@ CREATE TABLE IF NOT EXISTS payments (
   created_at REAL NOT NULL,
   paid_at REAL
 );
+
+-- In-app notices: data breach notices (DPDP Act) and other account messages. Shown until read.
+CREATE TABLE IF NOT EXISTS notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  created_at REAL NOT NULL,
+  kind TEXT NOT NULL,                -- breach | account
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  read_at REAL
+);
+
+-- Every personal data breach, what was done, and the report prepared for the Data Protection Board.
+CREATE TABLE IF NOT EXISTS breaches (
+  id TEXT PRIMARY KEY,
+  reported_at REAL NOT NULL,         -- when we became aware and recorded it
+  occurred_at REAL,
+  description TEXT NOT NULL,
+  data_affected TEXT NOT NULL,
+  measures TEXT NOT NULL,            -- what we did and what users should do
+  users_affected INTEGER NOT NULL,
+  board_report TEXT NOT NULL         -- path of the report prepared for the Board
+);
+
+-- One-way hash of an erased account's email and when it was erased. Sign-in tokens issued before that
+-- moment are refused, so an old token cannot quietly bring the account back.
+CREATE TABLE IF NOT EXISTS erasures (
+  email_hash TEXT PRIMARY KEY,
+  at REAL NOT NULL
+);

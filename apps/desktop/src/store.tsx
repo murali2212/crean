@@ -36,7 +36,10 @@ type Ctx = {
   setLaunching: (on: boolean) => void
 }
 
-const Store = createContext<Ctx | null>(null)
+// Kept across development live-reloads: re-creating the context while the app is open would leave every
+// open screen without its state and crash it ("Cannot destructure ... useStore() is null").
+const Store: React.Context<Ctx | null> = import.meta.hot?.data.Store ?? createContext<Ctx | null>(null)
+if (import.meta.hot) import.meta.hot.data.Store = Store
 export const useStore = () => useContext(Store)!
 let seq = 0
 

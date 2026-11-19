@@ -5,6 +5,7 @@ import { useState } from 'react'
 import brand from '../../../../brand/brand.json'
 import { ApiError, BASE, saveTokens, type Tokens } from '../api'
 import { css } from '../design'
+import { POLICY_VERSION, PrivacyPolicy } from './Privacy'
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -21,6 +22,8 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [agreed, setAgreed] = useState(false)
+  const [policy, setPolicy] = useState(false)
   const validEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())
 
   async function send() {
@@ -40,7 +43,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     setBusy(true)
     setError('')
     try {
-      await saveTokens(await post<Tokens>('/auth/verify', { email: email.trim().toLowerCase(), code: code.trim() }))
+      await saveTokens(await post<Tokens>('/auth/verify', { email: email.trim().toLowerCase(), code: code.trim(), consent: agreed, policy_version: POLICY_VERSION }))
       onDone()
     } catch (e) {
       setError(e instanceof ApiError && e.status === 401 ? 'That code is wrong or has expired. Check the latest email, or send a new code.' : 'Can\'t reach the server. Check your connection.')
@@ -49,12 +52,20 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     }
   }
 
+  if (policy) {
+    return (
+      <div style={css('min-height: 100vh; overflow-y: auto; background: #E7E1D8; padding: 32px 24px')}>
+        <PrivacyPolicy onBack={() => setPolicy(false)} />
+      </div>
+    )
+  }
+
   return (
     <div style={css('position: relative; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 100vh; overflow: hidden; background: #E7E1D8; font-family: Urbanist, system-ui, sans-serif; color: #1C1B1A; padding: 24px')}>
       <div className="orb o-ember drift" style={css('width: 760px; height: 760px; right: -220px; top: -300px; opacity: .7')} />
       <div className="orb o-pearl drift2" style={css('width: 700px; height: 700px; left: 180px; bottom: -320px')} />
       <div className="orb o-dusk" style={css('width: 520px; height: 520px; right: 140px; bottom: -260px; opacity: .6')} />
-      <form className="dlg" style={css('width: 420px; max-width: 100%; display: flex; flex-direction: column; gap: 16px')} onSubmit={(e) => { e.preventDefault(); if (!busy) (sent ? verify() : validEmail && send()) }}>
+      <form className="dlg" style={css('width: 420px; max-width: 100%; display: flex; flex-direction: column; gap: 16px')} onSubmit={(e) => { e.preventDefault(); if (!busy && agreed) (sent ? verify() : validEmail && send()) }}>
         <div className="orb o-ember breathe" style={css('width: 240px; height: 240px; right: -90px; top: -110px; filter: blur(24px); opacity: .6')} />
         <div style={css('position: relative; display: flex; align-items: center; gap: 12px')}>
           <div style={css('position: relative; width: 40px; height: 40px; flex: 0 0 40px; border-radius: 14px; background: #1C1B1A; overflow: hidden')}>
@@ -77,10 +88,15 @@ export function SignIn({ onDone }: { onDone: () => void }) {
             <input className="field mono" inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, '').slice(0, 10))} placeholder="6-digit code" />
           </label>
         )}
+        {/* DPDP Act: consent is asked before any account exists, and the notice is one click away. */}
+        <label style={css('position: relative; display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.5; cursor: pointer')}>
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} style={css('width: 18px; height: 18px; margin-top: 2px; accent-color: #1C1B1A')} />
+          <span>I agree to the <a href="#" onClick={(e) => { e.preventDefault(); setPolicy(true) }} style={css('font-weight: 600; color: #B83A0B')}>Privacy Policy</a>, which explains what personal data {brand.name} collects and how it is used.</span>
+        </label>
         {error && <p role="alert" style={css('position: relative; margin: 0; font-size: 13.5px; color: #A42710; font-weight: 600')}>{error}</p>}
         <div style={css('position: relative; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap')}>
           {sent ? <button type="button" className="btn b-glass" onClick={() => { setSent(false); setCode(''); setError('') }}>Use another email</button> : <span className="muted" style={css('font-size: 13px')}>We'll email you a one-time code.</span>}
-          <button type="submit" className="go" disabled={busy || (sent ? code.length < 4 : !validEmail)} style={{ opacity: busy || (sent ? code.length < 4 : !validEmail) ? 0.45 : 1 }}>
+          <button type="submit" className="go" disabled={busy || !agreed || (sent ? code.length < 4 : !validEmail)} style={{ opacity: busy || !agreed || (sent ? code.length < 4 : !validEmail) ? 0.45 : 1 }}>
             <span className="t">{busy ? 'Please wait…' : sent ? 'Sign in' : 'Send code'}</span><span className="o"><Arrow /></span>
           </button>
         </div>

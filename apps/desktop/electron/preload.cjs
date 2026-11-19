@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('desktop', {
   openCheckout: (url) => ipcRenderer.send('open-checkout', String(url)),
   driveStatus: () => ipcRenderer.invoke('drive-status'),
   remountDrive: () => ipcRenderer.invoke('drive-remount'),
+  wipeLocal: () => ipcRenderer.invoke('wipe-local'),
   onDriveStatus: (fn) => {
     const listener = (_e, st) => fn(st)
     ipcRenderer.on('drive-status', listener)

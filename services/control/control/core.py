@@ -51,12 +51,22 @@ def connect(path):
     db = sqlite3.connect(path, check_same_thread=False)
     db.row_factory = sqlite3.Row
     db.executescript((Path(__file__).parent / "schema.sql").read_text())
+    have_users = {r[1] for r in db.execute("PRAGMA table_info(users)")}
+    for col, kind in USER_COLUMNS.items():
+        if col not in have_users:
+            db.execute(f"ALTER TABLE users ADD COLUMN {col} {kind}")
     have = {r[1] for r in db.execute("PRAGMA table_info(sessions)")}
     for col, kind in SESSION_COLUMNS.items():  # databases made before these columns
         if col not in have:
             db.execute(f"ALTER TABLE sessions ADD COLUMN {col} {kind}")
     return db
 
+
+USER_COLUMNS = {
+    "consented_at": "REAL",          # when the user accepted the privacy notice (DPDP Act consent)
+    "policy_version": "TEXT",        # which version of the notice they accepted
+    "deleted_at": "REAL",            # account erased; only anonymous billing records stay (tax law)
+}
 
 SESSION_COLUMNS = {
     "last_seen_at": "REAL",          # last time the desktop app checked in
@@ -114,7 +124,7 @@ def month_usage(db, user_id, now):
 
 
 def ensure_user(db, now, email):
-    with db:
+    with db:  # an erased account no longer has this email, so signing up again makes a new account
         db.execute("INSERT OR IGNORE INTO users(id, email, created_at) VALUES(?, ?, ?)", (uuid.uuid4().hex, email, now))
     user_id = db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()[0]
     # shortcut: trial credit on first sight, tie it to a verified phone number before public sign-up.

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { Conn, css, PAGE_TITLES, Sidebar, TopBar } from './design'
+import { api, type Notice } from './api'
 import { useStore } from './store'
 import { clock } from './ui'
 
@@ -23,13 +24,16 @@ export function useQuality(): { quality: 'good' | 'fair' | 'poor'; label: string
 /** Layout from the design files: root, drifting orbs, Sidebar.dc.html, a column holding TopBar.dc.html
     and the screen, and Conn.dc.html fixed bottom right. Screens not yet rebuilt render inside .legacy. */
 export function Shell({ children }: { children: ReactNode }) {
-  const { route, net, offlineSince, refresh } = useStore()
+  const { s, route, net, offlineSince, refresh } = useStore()
+  const [reading, setReading] = useState<Notice | null>(null)
+  const breach = s.notices.find((n) => n.kind === 'breach')
   const narrow = useNarrow(1100)
   const [manual, setManual] = useState(() => localStorage.getItem('sidebar') === 'collapsed')
   const collapsed = narrow || manual
   const q = useQuality()
-  const home = route[0] === 'home' || !PAGE_TITLES[route[0]]
-  const title = PAGE_TITLES[route[0]] ?? 'Home'
+  // Screens built from the design files render directly; the rest keep the older styles inside .legacy.
+  const home = route[0] === 'home' || route[0] === 'privacy' || !PAGE_TITLES[route[0]]
+  const title = route[0] === 'privacy' ? 'Privacy' : PAGE_TITLES[route[0]] ?? 'Home'
   // Main.dc.html also had padding-top/bottom 92px (an editor drag). Murali asked for it removed on 2026-11-18.
   const column = 'position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column'
   // Not in the design files, which are pages that scroll as a whole: in a desktop window the root is
@@ -53,10 +57,30 @@ export function Shell({ children }: { children: ReactNode }) {
               <button className="btn" onClick={() => refresh()} style={css('height: 36px; padding: 0 16px; font-size: 13.5px; background: rgba(255,255,255,.14); color: #fff')}>Try again</button>
             </div>
           )}
+          {breach && (
+            <div role="alert" style={css('display: flex; align-items: center; gap: 12px; margin: 16px 24px 0; padding: 10px 10px 10px 18px; border-radius: 999px; background: #1C1B1A; color: #F4F1EC; font-size: 14px; animation: cRise .5s both')}>
+              <span style={css('width: 9px; height: 9px; border-radius: 50%; background: #E5391B')} />
+              <span style={css('flex: 1 1 auto')}><strong style={css('font-weight: 600')}>{breach.title}.</strong> <span style={css('color: #CFC7BC')}>Please read what happened and what you can do.</span></span>
+              <button className="btn" onClick={() => setReading(breach)} style={css('height: 36px; padding: 0 16px; font-size: 13.5px; background: rgba(255,255,255,.14); color: #fff')}>Read</button>
+            </div>
+          )}
           <TopBar title={title} />
           {home ? children : <div className="legacy" style={{ padding: '4px 32px 90px' }}><div key={route.join('/')} className="page-enter">{children}</div></div>}
         </div>
         </div>
+        {reading && (
+          <div style={css('position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px')}>
+            <button className="scrim" onClick={() => setReading(null)} aria-label="Close" />
+            <div className="dlg" role="dialog" aria-label={reading.title} style={css('width: 560px; max-height: 80vh; overflow: auto')}>
+              <span className="lbl">Security notice · {new Date(reading.created_at * 1000).toLocaleDateString('en-IN')}</span>
+              <h3 style={css('margin: 8px 0 10px; font-size: 24px; font-weight: 600; letter-spacing: -.01em')}>{reading.title}</h3>
+              <p className="muted" style={{ ...css('margin: 0 0 22px; font-size: 14.5px; line-height: 1.55'), whiteSpace: 'pre-line' }}>{reading.body}</p>
+              <div style={css('display: flex; gap: 10px; justify-content: flex-end')}>
+                <button className="btn b-ink" onClick={async () => { await api(`/notices/${reading.id}/read`, {}); setReading(null); refresh() }}>I've read this</button>
+              </div>
+            </div>
+          </div>
+        )}
         <div style={css('position: fixed; right: 20px; bottom: 18px; z-index: 60')}><Conn quality={q.quality} mbps={net.mbps} ping={net.ping} /></div>
       </div>
     </div>

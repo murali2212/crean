@@ -410,6 +410,16 @@ if (!app.requestSingleInstanceLock()) {
   })
   ipcMain.handle('drive-status', () => ({ ...drive.status(), free: drive.freeLetters() }))
   ipcMain.handle('drive-remount', () => startDrive())
+  // Account deleted (DPDP Act): nothing of the user stays on this computer either.
+  ipcMain.handle('wipe-local', async () => {
+    driveStarted = false
+    drive.stop()
+    session.save(null)
+    const data = app.getPath('userData')
+    for (const name of ['drive-cache', 'overlay.json', 'session.bin']) fs.rmSync(path.join(data, name), { recursive: true, force: true })
+    await require('electron').session.defaultSession.clearStorageData()
+    state = null
+  })
   ipcMain.on('open-checkout', (_e, url) => {
     // Only the payment provider's hosted page or our own test checkout, never an arbitrary address.
     try {

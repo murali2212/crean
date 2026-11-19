@@ -22,13 +22,20 @@ class AuthError(Exception):
     pass
 
 
+def mask(email):
+    """a***@studio.in: enough to tell accounts apart in a log, without storing the address."""
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}***@{domain}"
+
+
 class Auth(Protocol):
     name: str
 
     def send_code(self, email: str) -> None: ...
     def verify_code(self, email: str, code: str) -> dict: ...  # {access_token, refresh_token, expires_at}
     def refresh(self, refresh_token: str) -> dict: ...
-    def verify(self, access_token: str) -> str: ...  # the signed-in email
+    def verify(self, access_token: str) -> dict: ...  # {"email", "iat"}
+    def delete_user(self, access_token: str) -> None: ...  # account erasure at the provider
 
 
 class MockAuth:
@@ -43,7 +50,7 @@ class MockAuth:
     def send_code(self, email):
         code = f"{secrets.randbelow(1_000_000):06d}"
         self.codes[email] = (code, time.time() + 600)
-        log.warning("sign-in code for %s: %s (mock auth, nothing was emailed)", email, code)
+        log.warning("sign-in code for %s: %s (mock auth, nothing was emailed)", mask(email), code)
 
     def _tokens(self, email):
         now = time.time()
@@ -67,9 +74,16 @@ class MockAuth:
 
     def verify(self, access_token):
         try:
-            return jwt.decode(access_token, self.secret, algorithms=["HS256"], audience="authenticated")["email"]
+            c = jwt.decode(access_token, self.secret, algorithms=["HS256"], audience="authenticated")
         except jwt.PyJWTError as e:
             raise AuthError("bad_token") from e
+        return {"email": c["email"], "iat": c.get("iat", 0)}
+
+    def delete_user(self, access_token):
+        email = self.verify(access_token)["email"]
+        self.codes.pop(email, None)
+        for t in [t for t, e in self.refresh_tokens.items() if e == email]:
+            del self.refresh_tokens[t]
 
 
 class SupabaseAuth:
@@ -77,8 +91,8 @@ class SupabaseAuth:
     CONTROL_SUPABASE_JWT_SECRET (legacy HS256 projects) or nothing (asymmetric keys via JWKS)."""
     name = "supabase"
 
-    def __init__(self, url: str, anon_key: str, jwt_secret: str | None = None, client: httpx.Client | None = None):
-        self.url, self.jwt_secret = url.rstrip("/"), jwt_secret
+    def __init__(self, url: str, anon_key: str, jwt_secret: str | None = None, client: httpx.Client | None = None, service_key: str | None = None):
+        self.url, self.jwt_secret, self.service_key = url.rstrip("/"), jwt_secret, service_key
         self.client = client or httpx.Client(timeout=20)
         self.headers = {"apikey": anon_key, "Content-Type": "application/json"}
         self.jwks = None if jwt_secret else jwt.PyJWKClient(f"{self.url}/auth/v1/.well-known/jwks.json")
@@ -113,7 +127,17 @@ class SupabaseAuth:
             raise AuthError("bad_token") from e
         if not claims.get("email"):
             raise AuthError("no_email")
-        return claims["email"]
+        return {"email": claims["email"], "iat": claims.get("iat", 0), "sub": claims.get("sub")}
+
+    def delete_user(self, access_token):
+        """Removes the user from Supabase Auth. Needs CONTROL_SUPABASE_SERVICE_KEY (server only, never in the app)."""
+        if not self.service_key:
+            raise AuthError("no_service_key")
+        sub = self.verify(access_token)["sub"]
+        r = self.client.delete(f"{self.url}/auth/v1/admin/users/{sub}",
+                               headers={"apikey": self.service_key, "Authorization": f"Bearer {self.service_key}"})
+        if r.status_code >= 400 and r.status_code != 404:
+            raise AuthError("delete_failed")
 
 
 def from_env(env):
@@ -125,5 +149,6 @@ def from_env(env):
     if kind == "mock":
         return MockAuth()
     if kind == "supabase":
-        return SupabaseAuth(os.environ["CONTROL_SUPABASE_URL"], os.environ["CONTROL_SUPABASE_ANON_KEY"], os.getenv("CONTROL_SUPABASE_JWT_SECRET"))
+        return SupabaseAuth(os.environ["CONTROL_SUPABASE_URL"], os.environ["CONTROL_SUPABASE_ANON_KEY"], os.getenv("CONTROL_SUPABASE_JWT_SECRET"),
+                            service_key=os.getenv("CONTROL_SUPABASE_SERVICE_KEY"))
     raise RuntimeError(f"unknown CONTROL_AUTH={kind}")

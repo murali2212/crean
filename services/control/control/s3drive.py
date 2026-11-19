@@ -211,6 +211,22 @@ class S3Drive:
             self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]], "Quiet": True})
         self.invalidate()
 
+    def erase_all(self):
+        """Account deletion: every object under the user's prefix, trash included, permanently."""
+        keys = [o["Key"] for o in self._objects(self.base)]
+        for i in range(0, len(keys), 1000):
+            self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]], "Quiet": True})
+        # Versioned buckets keep old versions; drop those too so nothing of the user remains.
+        try:
+            pages = self.s3.get_paginator("list_object_versions").paginate(Bucket=self.bucket, Prefix=self.base)
+            for page in pages:
+                old = [{"Key": v["Key"], "VersionId": v["VersionId"]} for v in page.get("Versions", []) + page.get("DeleteMarkers", [])]
+                if old:
+                    self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": old, "Quiet": True})
+        except Exception:
+            pass  # bucket without versioning
+        self.invalidate()
+
     async def save(self, rel, chunks, quota_left):
         """Stream an upload into the bucket in 16 MiB parts. Returns the entry plus its SHA-256."""
         rel = clean(rel)

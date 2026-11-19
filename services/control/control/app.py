@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -12,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import auth, catalog, core, drive, nodes, payments, s3drive, storage_creds, work
+from . import auth, catalog, core, drive, nodes, payments, privacy, s3drive, storage_creds, work
 from .providers.mock import MockProvider
 
 log = logging.getLogger("control")
@@ -46,6 +47,30 @@ class Email(BaseModel):
 
 class Code(Email):
     code: str = Field(min_length=4, max_length=10)
+    consent: bool = False  # the user ticked "I agree to the Privacy Policy"
+    policy_version: str = Field(default="", max_length=20)
+
+
+class DeleteAccount(BaseModel):
+    confirm: str = Field(max_length=20)  # the user types DELETE
+
+
+class Breach(BaseModel):
+    description: str = Field(min_length=10, max_length=5000)
+    data_affected: str = Field(min_length=3, max_length=2000)
+    measures: str = Field(min_length=10, max_length=5000)
+    contact: str = Field(min_length=3, max_length=500)
+    occurred_at: float | None = None
+    user_ids: list[str] | None = None  # None: every account
+
+
+class StripQuery(logging.Filter):
+    """Access logs keep the path only. Query strings can carry a sign-in token (file links)."""
+
+    def filter(self, record):
+        if isinstance(record.args, tuple) and len(record.args) >= 3 and isinstance(record.args[2], str):
+            record.args = (*record.args[:2], record.args[2].split("?")[0], *record.args[3:])
+        return True
 
 
 class Refresh(BaseModel):
@@ -113,7 +138,7 @@ def providers_from_env(dev, public_url):
 
 
 def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storage=None, creds_issuer=None,
-               payments_provider=None, auth_provider=None):
+               payments_provider=None, auth_provider=None, notifier=None):
     env = env or os.getenv("CONTROL_ENV", "prod")
     dev = env == "dev"
     if tick_seconds is None:
@@ -127,6 +152,9 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
     creds = storage_creds.from_env(storage_base) if creds_issuer is None else creds_issuer
     pay = payments.from_env(env, public_url) if payments_provider is None else payments_provider
     signin = auth.from_env(env) if auth_provider is None else auth_provider
+    notifier = privacy.notifier_from_env() if notifier is None else notifier
+    reports_dir = Path(os.getenv("CONTROL_REPORTS", "reports"))
+    logging.getLogger("uvicorn.access").addFilter(StripQuery())
 
     def drive_for_node(user_id):
         # Machines in the mock cloud mount nothing; real machines get short-lived keys for the user's folder.
@@ -157,6 +185,7 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
 
     app = FastAPI(lifespan=lifespan)
     app.state.tick = tick_all
+    app.state.db = db
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["GET", "POST", "PUT"], allow_headers=["content-type", "authorization"])
 
     # Endpoints and dependencies are `async def` on purpose: everything touching the one SQLite connection
@@ -168,10 +197,15 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
         header = request.headers.get("authorization", "")
         token = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("token", "")
         try:
-            email = signin.verify(token)
+            claims = signin.verify(token)
         except auth.AuthError:
             raise HTTPException(401, "sign_in")
-        return core.ensure_user(db, time.time(), email.lower())
+        email = claims["email"].lower()
+        gone = privacy.erased_at(db, email)
+        if gone and claims.get("iat", 0) <= gone:  # a token from before the account was erased
+            raise HTTPException(401, "sign_in")
+        request.state.token = token
+        return core.ensure_user(db, time.time(), email)
 
     User = Depends(current_user)
 
@@ -206,10 +240,15 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
     @app.post("/auth/verify")
     async def auth_verify(body: Code):
         no_auth()
+        if not body.consent:  # DPDP Act: no account without consent to the privacy notice
+            raise HTTPException(422, "consent_required")
         try:
-            return signin.verify_code(body.email.lower(), body.code.strip())
+            tokens = signin.verify_code(body.email.lower(), body.code.strip())
         except auth.AuthError:
             raise HTTPException(401, "bad_code")
+        user_id = core.ensure_user(db, time.time(), body.email.lower())
+        privacy.record_consent(db, time.time(), user_id, body.policy_version or privacy.POLICY_VERSION)
+        return tokens
 
     @app.post("/auth/refresh")
     async def auth_refresh(body: Refresh):
@@ -270,7 +309,42 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
             "render_paise_per_frame": work.RENDER_PAISE_PER_FRAME,
             "storage": {"used_bytes": st["used"], "trash_bytes": st["trash"], "quota_bytes": drive.QUOTA_BYTES},
             "settings": core.get_settings(db, user_id),
+            "notices": privacy.notices(db, user_id),
         }
+
+    # ---- privacy (DPDP Act) ------------------------------------------------------
+
+    @app.post("/account/delete")
+    async def delete_account(body: DeleteAccount, request: Request, user_id: str = User):
+        """Erase the account: stop any session, delete files, records and the sign-in account."""
+        if body.confirm != "DELETE":
+            raise HTTPException(422, "type_delete")
+        now = time.time()
+        live = db.execute(f"SELECT * FROM sessions WHERE user_id=? AND {core.ACTIVE_SQL}", (user_id,)).fetchone()
+        if live:
+            core.stop(db, providers, now, live, "account_deleted")
+        complete = privacy.erase_account(db, now, user_id, root_of(user_id), signin, getattr(request.state, "token", None))
+        log.info("account erased: %s", user_id)
+        return {"ok": True, "provider_deleted": complete}
+
+    @app.post("/notices/{notice_id}/read")
+    async def read_notice(notice_id: int, user_id: str = User):
+        privacy.read_notice(db, time.time(), user_id, notice_id)
+        return {"ok": True}
+
+    @app.post("/admin/breach", status_code=201)
+    async def report_breach(request: Request):
+        """Operator only (CONTROL_ADMIN_TOKEN). Notifies affected users and prepares the Board report.
+        The token is checked before the body, so without it the endpoint looks like it does not exist."""
+        admin = os.getenv("CONTROL_ADMIN_TOKEN")
+        if not admin or not secrets.compare_digest(request.headers.get("x-admin-token", ""), admin):
+            raise HTTPException(404)
+        try:
+            body = Breach.model_validate(await request.json())
+        except Exception:
+            raise HTTPException(422, "bad breach report")
+        return privacy.report_breach(db, time.time(), notifier, reports_dir, body.description, body.data_affected, body.measures,
+                                     body.contact, body.occurred_at, body.user_ids)
 
     @app.get("/activity")
     async def activity(project_id: str | None = None, user_id: str = User):

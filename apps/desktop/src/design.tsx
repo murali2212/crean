@@ -190,7 +190,7 @@ const PROJECT_DOT: Record<string, string> = {
 }
 
 export function TopBar({ title }: { title: string }) {
-  const { s, go, app, live, open, addCredits, openControlCenter } = useStore()
+  const { s, go, app, live, open, addCredits, openControlCenter, refresh } = useStore()
   const low = useLow()
   const now = useNow()
   const [menu, setMenu] = useState<'none' | 'notif' | 'account' | 'search'>('none')
@@ -213,7 +213,7 @@ export function TopBar({ title }: { title: string }) {
 
   const failed = s.renders.filter((r) => r.state === 'failed').slice(0, 2)
   const ended = s.session && s.session.ended_at ? s.session : null
-  const unread = low || failed.length > 0 || (items ?? []).some((a) => a.id > readUpTo)
+  const unread = s.notices.length > 0 || low || failed.length > 0 || (items ?? []).some((a) => a.id > readUpTo)
   const markRead = () => {
     const top = Math.max(0, ...(items ?? []).map((a) => a.id))
     localStorage.setItem('notes-read', String(top))
@@ -261,6 +261,13 @@ export function TopBar({ title }: { title: string }) {
             <span style={css('font-weight: 600; font-size: 16px')}>Notifications</span>
             <button onClick={markRead} style={css('border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #B83A0B; cursor: pointer; padding: 6px 8px')}>Mark all read</button>
           </div>
+          {s.notices.map((n) => (
+            <div key={n.id} style={css('display: flex; gap: 12px; padding: 12px; border-radius: 20px; color: #1C1B1A; background: rgba(196,47,18,0.08)')}>
+              <span style={css('width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; background: rgba(196,47,18,0.12); color: #A42710; display: flex; align-items: center; justify-content: center')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 7v6M12 17h.01" /></svg></span>
+              <span style={{ ...css('display: flex; flex-direction: column; gap: 2px; font-size: 13.5px'), whiteSpace: 'pre-line' }}><strong style={css('font-weight: 600')}>{n.title}</strong><span style={css('color: #5E5852')}>{n.body}</span>
+                <button onClick={async () => { await api(`/notices/${n.id}/read`, {}); refresh() }} style={css('align-self: flex-start; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #B83A0B; cursor: pointer; padding: 6px 0')}>I've read this</button></span>
+            </div>
+          ))}
           {low && (
             <a href="#/billing" style={css('display: flex; gap: 12px; padding: 12px; border-radius: 20px; text-decoration: none; color: #1C1B1A; background: linear-gradient(135deg, rgba(255,122,46,0.16), rgba(240,70,26,0.06))')} onClick={(e) => { e.preventDefault(); pick(() => addCredits()) }}>
               <span style={css('width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; background: radial-gradient(circle, #FF7A2E, #F0461A); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700')}>₹</span>

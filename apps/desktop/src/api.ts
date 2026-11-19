@@ -99,7 +99,10 @@ export type State = {
   render_paise_per_frame: number
   storage: { used_bytes: number; trash_bytes: number; quota_bytes: number }
   settings: Settings
+  /** Unread account notices, such as a data breach notice (DPDP Act). */
+  notices: Notice[]
 }
+export type Notice = { id: number; created_at: number; kind: 'breach' | 'account'; title: string; body: string }
 export type Entry = { name: string; path: string; is_dir: boolean; size: number; modified: number }
 export type Activity = { id: number; at: number; project_id: string | null; event: string; detail: Record<string, string | number | null> }
 export type Ledger = { id: number; amount_paise: number; kind: 'trial' | 'topup' | 'usage' | 'render'; ref: string | null; created_at: number }
@@ -273,6 +276,8 @@ declare global {
       driveStatus(): Promise<DriveStatus>
       remountDrive(): Promise<void>
       onDriveStatus(fn: (s: DriveStatus) => void): () => void
+      /** After account deletion: stop the drive and remove its cache, sign-in tokens and saved window state. */
+      wipeLocal(): Promise<void>
     }
   }
 }

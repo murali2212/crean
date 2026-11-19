@@ -18,3 +18,12 @@ is setting its keys in `services/control/.env` (never in git) and, where noted, 
 
 Still a shortcut, not a provider: the database is SQLite. Moving to Postgres (Supabase Mumbai, with row-level
 security) is the next infrastructure step before real users (plan B4, B6).
+
+## Privacy (DPDP Act)
+
+| Part | Setting |
+|---|---|
+| Breach notices by email | `CONTROL_NOTIFY_FROM` (a verified Amazon SES sender). Without it, emails are only logged |
+| Reporting a breach | `CONTROL_ADMIN_TOKEN`, then `POST /admin/breach` with header `x-admin-token`. Notifies users in the app and by email, and writes the Data Protection Board report to `CONTROL_REPORTS` (default `reports/`) |
+| Deleting the sign-in account on erasure | `CONTROL_SUPABASE_SERVICE_KEY` (server only) |
+| Contact details in the privacy policy | fill the bracketed fields in `brand/brand.json` |

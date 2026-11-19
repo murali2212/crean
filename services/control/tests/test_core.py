@@ -6,7 +6,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from control import auth, core, drive, nodes, payments, s3drive, storage_creds, work
+from control import auth, core, drive, nodes, payments, privacy, s3drive, storage_creds, work
 from control.app import create_app
 from control.providers.mock import MockProvider
 
@@ -582,8 +582,9 @@ def test_mock_sign_in_flow(tmp_path, caplog):
     assert api.post("/auth/code", json={"email": "not-an-email"}).status_code == 422
     assert api.post("/auth/code", json={"email": "Asha@Studio.in"}).status_code == 200
     code = signin.codes["asha@studio.in"][0]
-    assert api.post("/auth/verify", json={"email": "asha@studio.in", "code": "000000" if code != "000000" else "111111"}).status_code == 401
-    tokens = api.post("/auth/verify", json={"email": "asha@studio.in", "code": code}).json()
+    assert api.post("/auth/verify", json={"email": "asha@studio.in", "code": "000000" if code != "000000" else "111111", "consent": True}).status_code == 401
+    assert api.post("/auth/verify", json={"email": "asha@studio.in", "code": code}).status_code == 422  # no consent, no account
+    tokens = api.post("/auth/verify", json={"email": "asha@studio.in", "code": code, "consent": True, "policy_version": "2026-11-19"}).json()
     me = api.get("/state", headers={"authorization": f"Bearer {tokens['access_token']}"}).json()["me"]
     assert me["email"] == "asha@studio.in"
     again = api.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).json()
@@ -638,3 +639,114 @@ def test_aws_machines_get_their_own_closed_firewall_until_the_broker_opens_it(mo
         assert cidrs == {"198.51.100.2/32"}
         p.destroy_node(node)
         assert p.list_nodes() == [] and p.status(node)["state"] == "gone"
+
+
+# ---- DPDP Act: access control, consent, erasure, breach notices -------------------------------
+
+@pytest.fixture
+def two(tmp_path, monkeypatch):
+    signin, notifier = auth.MockAuth(), privacy.LogNotifier()
+    monkeypatch.setenv("CONTROL_ADMIN_TOKEN", "admin-secret")
+    monkeypatch.setenv("CONTROL_REPORTS", str(tmp_path / "reports"))
+    app = create_app(env="dev", db_path=":memory:", tick_seconds=0, storage=tmp_path / "files", auth_provider=signin,
+                     providers=[MockProvider("m", price=1500, latency_ms=18, boot_seconds=0)],
+                     payments_provider=payments.MockPayments("http://test"), notifier=notifier)
+    api = TestClient(app, follow_redirects=False)
+
+    def login(email):
+        api.post("/auth/code", json={"email": email})
+        tokens = api.post("/auth/verify", json={"email": email, "code": signin.codes[email][0], "consent": True}).json()
+        return {"authorization": f"Bearer {tokens['access_token']}"}
+
+    return api, login, notifier, tmp_path
+
+
+def test_one_user_can_never_reach_another_users_data(two):
+    api, login, _, _ = two
+    a, b = login("a@test.in"), login("b@test.in")
+    pid = api.post("/projects", json={"name": "Secret", "app_id": "blender"}, headers=a).json()["id"]
+    api.put("/drive/file", params={"path": "Projects/Secret/Assets/plan.txt"}, content=b"private", headers=a)
+    sid = api.post("/sessions", json={"app_id": "blender", "project_id": pid}, headers=a).json()["id"]
+    pay = api.post("/wallet/checkout", json={"amount_paise": 10000}, headers=a).json()["id"]
+    rid = api.post("/renders", json={"project_id": pid, "name": "r", "frame_start": 1, "frame_end": 2}, headers=a).json()["id"]
+    api.app.state.tick()  # A's machine is up: the session is running, so a leak would show
+    assert api.get("/state", headers=a).json()["session"]["state"] == "running"
+    attempts = [
+        ("get", "/drive/file", {"path": "Projects/Secret/Assets/plan.txt"}, None),
+        ("post", f"/sessions/{sid}/stop", None, {}),
+        ("get", f"/sessions/{sid}/connect", None, None),
+        ("get", f"/wallet/checkout/{pay}", None, None),
+        ("post", f"/projects/{pid}/rename", None, {"name": "Mine"}),
+        ("post", f"/projects/{pid}/delete", None, {}),
+        ("post", f"/projects/{pid}/duplicate", None, {}),
+        ("post", "/sessions", None, {"app_id": "blender", "project_id": pid}),
+        ("post", f"/renders/{rid}/cancel", None, {}),
+        ("get", "/activity", {"project_id": pid}, None),
+    ]
+    for method, path, params, body in attempts:
+        r = getattr(api, method)(path, params=params, headers=b, **({"json": body} if body is not None else {}))
+        assert r.status_code == 404 or (r.status_code == 200 and r.json() == []), (path, r.status_code, r.text)
+    state = api.get("/state", headers=b).json()
+    assert state["projects"] == [] and state["renders"] == [] and state["session"] is None
+    assert api.get("/drive", headers=b).json() == [] and api.get("/drive/search", params={"q": "plan"}, headers=b).json() == []
+    assert api.get("/state", headers=a).json()["session"]["state"] == "running"  # A's session untouched by B's attempts
+
+
+def test_delete_my_account_erases_everything_and_old_tokens_stop_working(two):
+    api, login, _, tmp_path = two
+    a = login("a@test.in")
+    pid = api.post("/projects", json={"name": "Film", "app_id": "blender"}, headers=a).json()["id"]
+    api.put("/drive/file", params={"path": "Projects/Film/Assets/shot.mov"}, content=b"footage", headers=a)
+    api.post("/drive/delete", json={"path": "Projects/Film/Assets/shot.mov"}, headers=a)  # in the trash: must go too
+    api.post("/sessions", json={"app_id": "blender", "project_id": pid}, headers=a)
+    assert api.post("/account/delete", json={"confirm": "delete"}, headers=a).status_code == 422
+    assert api.post("/account/delete", json={"confirm": "DELETE"}, headers=a).json()["ok"] is True
+    assert api.get("/state", headers=a).status_code == 401  # the old token is dead
+    db = api.app.state.db
+    user = db.execute("SELECT * FROM users WHERE deleted_at IS NOT NULL").fetchone()
+    assert "a@test.in" not in user["email"] and user["consented_at"] is None
+    for table in ("projects", "renders", "trash", "settings", "audit_log", "notices"):
+        assert db.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id=?", (user["id"],)).fetchone()[0] == 0, table
+    assert db.execute("SELECT COUNT(*) FROM sessions WHERE user_id=? AND state IN ('starting', 'running')", (user["id"],)).fetchone()[0] == 0
+    assert not (tmp_path / "files" / user["id"]).exists()  # every file, trash included
+    dump = "\n".join(str(tuple(r)) for t in ("users", "sessions", "ledger", "payments", "nodes") for r in db.execute(f"SELECT * FROM {t}"))
+    assert "a@test.in" not in dump and "Film" not in dump
+    db.execute("UPDATE erasures SET at=at-5")  # time passes: a sign-up after the erasure, not a token from before it
+    fresh = login("a@test.in")  # signing up again starts a new, empty account
+    assert api.get("/state", headers=fresh).json()["projects"] == []
+
+
+def test_breach_notice_reaches_affected_users_and_prepares_the_board_report(two):
+    api, login, notifier, tmp_path = two
+    a, b = login("a@test.in"), login("b@test.in")
+    a_id = api.app.state.db.execute("SELECT id FROM users WHERE email='a@test.in'").fetchone()[0]
+    body = {"description": "A misconfigured storage bucket allowed listing of file names.", "data_affected": "File names only",
+            "measures": "The bucket was closed within an hour. No action needed from you.", "contact": "privacy@example.in", "user_ids": [a_id]}
+    assert api.post("/admin/breach", json=body).status_code == 404  # operators only
+    assert api.post("/admin/breach", json={}).status_code == 404  # not even a validation error gives it away
+    assert api.post("/admin/breach", json=body, headers={"x-admin-token": "wrong"}).status_code == 404
+    r = api.post("/admin/breach", json=body, headers={"x-admin-token": "admin-secret"}).json()
+    assert r["users_notified"] == 1 and len(notifier.sent) == 1
+    report = open(r["board_report"], encoding="utf-8").read()
+    assert "Data Protection Board" in report and "72 hours" in report and "File names only" in report
+    notes = api.get("/state", headers=a).json()["notices"]
+    assert notes[0]["kind"] == "breach" and api.get("/state", headers=b).json()["notices"] == []
+    api.post(f"/notices/{notes[0]['id']}/read", headers=b)  # someone else cannot mark it read
+    assert api.get("/state", headers=a).json()["notices"] != []
+    api.post(f"/notices/{notes[0]['id']}/read", headers=a)
+    assert api.get("/state", headers=a).json()["notices"] == []
+
+
+def test_access_logs_drop_query_strings():
+    import logging as lg
+    from control.app import StripQuery
+    rec = lg.LogRecord("uvicorn.access", lg.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', ("1.2.3.4", "GET", "/drive/file?path=a&token=SECRET", "1.1", 200), None)
+    StripQuery().filter(rec)
+    assert "SECRET" not in rec.getMessage() and "/drive/file" in rec.getMessage()
+
+
+def test_mock_sign_in_log_masks_the_email(caplog):
+    signin = auth.MockAuth()
+    with caplog.at_level("WARNING"):
+        signin.send_code("asha@studio.in")
+    assert "asha@studio.in" not in caplog.text and "a***@studio.in" in caplog.text

@@ -1,6 +1,7 @@
 import { Billing, Drive, Settings } from './pages/Account'
 import { Applications } from './pages/Home'
 import { Home } from './pages/HomeScreen'
+import { PrivacyPolicy } from './pages/Privacy'
 import { ControlCenter } from './pages/Machine'
 import { AppWindow, LaunchDialog, LaunchFlow, Overlay, TrayPanel } from './pages/Panels'
 import { ProjectDetail, Projects } from './pages/Projects'
@@ -27,6 +28,7 @@ export function App() {
                 : route[0] === 'renders' ? <Renders />
                   : route[0] === 'billing' ? <Billing />
                     : route[0] === 'settings' ? <Settings />
+                      : route[0] === 'privacy' ? <div style={{ padding: '4px 32px 40px' }}><PrivacyPolicy /></div>
                       : <Home />}
       </Shell>
       {launching && <div className="legacy"><LaunchDialog /></div>}

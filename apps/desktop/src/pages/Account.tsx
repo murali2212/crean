@@ -1,7 +1,7 @@
 import { Check, Minus, Plus, Trash2, Wallet as WalletIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import brand from '../../../../brand/brand.json'
-import { api, explain, type Settings as SettingsData, type WalletData } from '../api'
+import { api, explain, saveTokens, type Settings as SettingsData, type WalletData } from '../api'
 import { FileBrowser } from '../FileBrowser'
 import { useStore } from '../store'
 import { AppIcon, Bar, bytes, Chip, clock, dateTime, EmptyState, hashPath, MoneyInput, rupees, rupeesShort, runway, Skeleton, Tabs, Toggle } from '../ui'
@@ -192,6 +192,30 @@ export function Settings() {
       toast(explain(e), 'bad')
     }
   }
+  // DPDP Act right to erasure: everything goes, on the server and on this computer.
+  const deleteAccount = async () => {
+    const ok = await confirm({
+      title: 'Delete your account?',
+      body: `This permanently deletes your files (${bytes(s.storage.used_bytes + s.storage.trash_bytes)}), projects, settings, activity and sign-in account, and stops any running app. Unused credits are lost. Only payment amounts and dates that tax law requires stay, without your name or email. This can't be undone.`,
+      action: 'Delete my account', danger: true, typeToConfirm: 'DELETE',
+    })
+    if (!ok) return
+    try {
+      await api('/account/delete', { confirm: 'DELETE' })
+    } catch (e) {
+      return toast(`${explain(e)} Nothing was deleted.`, 'bad')
+    }
+    if (window.desktop) await window.desktop.wipeLocal()
+    try {
+      localStorage.clear()
+      sessionStorage.clear()
+    } catch {
+      /* nothing stored */
+    }
+    await saveTokens(null)
+    location.hash = '/home'
+    location.reload()
+  }
   const security: [string, string, boolean][] = [
     ['Your wallet can never go below zero', 'Enforced on the server', true],
     ['Deleting moves files to the trash', 'Recoverable until you empty it', true],
@@ -229,6 +253,12 @@ export function Settings() {
               <Chip>Prepaid wallet</Chip>
             </div>
             {s.me.test_mode && <p className="hint">This is the built-in test user. Sign-in with email or Google is not built yet.</p>}
+            <h3 style={{ marginTop: 26 }}>Your data</h3>
+            <p className="muted" style={{ margin: '6px 0 12px' }}>See what {brand.name} collects about you, why, and how long it is kept.</p>
+            <button onClick={() => go('privacy')}>Read the privacy policy</button>
+            <h3 style={{ marginTop: 26 }}>Delete my account</h3>
+            <p className="muted" style={{ margin: '6px 0 12px' }}>Removes your files, projects, settings, activity and sign-in account from {brand.name}'s servers and this computer.</p>
+            <button className="danger" onClick={deleteAccount}><Trash2 size={16} /> Delete my account</button>
           </>
         )}
         {section === 'storage' && (

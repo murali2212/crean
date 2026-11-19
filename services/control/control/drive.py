@@ -209,6 +209,11 @@ class LocalDrive:
         shutil.rmtree(self.root / ".trash", ignore_errors=True)
         self.invalidate()
 
+    def erase_all(self):
+        """Account deletion: every file, the trash and temp files, permanently."""
+        shutil.rmtree(self.root, ignore_errors=True)
+        self.invalidate()
+
     async def save(self, rel, chunks, quota_left):
         """Stream an upload to a temp file, then move it into place. Returns the entry plus its SHA-256."""
         target = self.resolve(rel)
