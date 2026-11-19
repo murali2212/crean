@@ -13,3 +13,4 @@ graphify-out/.graphify_chunk_*.json
 apps/desktop/release/
 apps/desktop/vendor/*
 !apps/desktop/vendor/README.md
+services/control/reports/
