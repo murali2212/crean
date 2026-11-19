@@ -27,3 +27,6 @@ security) is the next infrastructure step before real users (plan B4, B6).
 | Reporting a breach | `CONTROL_ADMIN_TOKEN`, then `POST /admin/breach` with header `x-admin-token`. Notifies users in the app and by email, and writes the Data Protection Board report to `CONTROL_REPORTS` (default `reports/`) |
 | Deleting the sign-in account on erasure | `CONTROL_SUPABASE_SERVICE_KEY` (server only) |
 | Contact details in the privacy policy | fill the bracketed fields in `brand/brand.json` |
+| Answering privacy complaints | `GET /admin/complaints` and `POST /admin/complaints/<ticket>/answer` with `x-admin-token`. The user sees the answer in the app and by email |
+| Data stays in India | Keep `AWS_REGION=ap-south-1`. The server logs an error if the drive bucket is set elsewhere. Set the Supabase project to the Mumbai region |
+| Inactive accounts | Erased after 3 years without use, with an in-app and email warning 48 hours before (`control/rights.py`) |

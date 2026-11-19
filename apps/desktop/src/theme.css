@@ -68,3 +68,6 @@ a:not(.legacy *){color:#1C1B1A}a:hover:not(.legacy *){color:#B83A0B}
 @keyframes cFill{from{width:0}}
 @keyframes cBlink{50%{opacity:.4}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Not in the design files: dialogs clip instead of hiding overflow, so a glow that sticks out can never
+   let the browser scroll the dialog sideways when a control inside gets focus. Looks identical. */
+.dlg:not(.legacy *){overflow:clip}

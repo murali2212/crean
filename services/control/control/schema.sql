@@ -165,3 +165,35 @@ CREATE TABLE IF NOT EXISTS erasures (
   email_hash TEXT PRIMARY KEY,
   at REAL NOT NULL
 );
+
+-- DPDP Act s.6: every consent given or withdrawn, per purpose, never edited (the consent log).
+CREATE TABLE IF NOT EXISTS consent_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  purpose TEXT NOT NULL,             -- service | marketing_email | product_analytics
+  granted INTEGER NOT NULL,
+  policy_version TEXT,
+  at REAL NOT NULL
+);
+
+-- DPDP Act s.13: privacy complaints, with the date by which we must answer.
+CREATE TABLE IF NOT EXISTS grievances (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  created_at REAL NOT NULL,
+  topic TEXT NOT NULL,
+  message TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'answered', 'closed')),
+  due_at REAL NOT NULL,
+  answer TEXT,
+  answered_at REAL
+);
+
+-- DPDP Act s.14: the person who may act for the user on death or incapacity.
+CREATE TABLE IF NOT EXISTS nominees (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  relation TEXT NOT NULL,
+  updated_at REAL NOT NULL
+);

@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import auth, catalog, core, drive, nodes, payments, privacy, s3drive, storage_creds, work
+from . import auth, catalog, core, drive, nodes, payments, privacy, rights, s3drive, storage_creds, work
 from .providers.mock import MockProvider
 
 log = logging.getLogger("control")
@@ -49,6 +49,39 @@ class Code(Email):
     code: str = Field(min_length=4, max_length=10)
     consent: bool = False  # the user ticked "I agree to the Privacy Policy"
     policy_version: str = Field(default="", max_length=20)
+    adult: bool = False  # confirmed 18 or older (DPDP Act s.9)
+    marketing_email: bool = False  # optional purposes, off unless ticked (s.6: no bundled consent)
+    product_analytics: bool = False
+
+
+class Consent(BaseModel):
+    purpose: str = Field(max_length=40)
+    granted: bool
+    policy_version: str = Field(default="", max_length=20)
+
+
+class Profile(BaseModel):
+    display_name: str = Field(min_length=1, max_length=80)
+
+
+class NewEmail(BaseModel):
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    code: str = Field(min_length=4, max_length=10)
+
+
+class Nominee(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    relation: str = Field(min_length=1, max_length=60)
+
+
+class Grievance(BaseModel):
+    topic: str = Field(min_length=3, max_length=120)
+    message: str = Field(min_length=10, max_length=5000)
+
+
+class Answer(BaseModel):
+    answer: str = Field(min_length=3, max_length=5000)
 
 
 class DeleteAccount(BaseModel):
@@ -155,15 +188,24 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
     notifier = privacy.notifier_from_env() if notifier is None else notifier
     reports_dir = Path(os.getenv("CONTROL_REPORTS", "reports"))
     logging.getLogger("uvicorn.access").addFilter(StripQuery())
+    region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION")
+    if os.getenv("CONTROL_S3_BUCKET") and not rights.region_ok(region):
+        # DPDP Act s.16 and our privacy notice both say data stays in India.
+        log.error("personal data would be stored in %s; the privacy notice promises India (%s)", region, rights.DATA_REGION)
 
     def drive_for_node(user_id):
         # Machines in the mock cloud mount nothing; real machines get short-lived keys for the user's folder.
         return creds.issue(user_id) if not all(getattr(p, "simulated", False) for p in providers) else core.simulated_drive(user_id)
 
+    swept = {"at": 0.0}
+
     def tick_all():
         now = time.time()
         core.tick(db, providers, now, drive_for_node)
         work.tick_renders(db, now, simulate=dev)
+        if now - swept["at"] >= 3600:  # inactive-account warnings and erasure, once an hour
+            swept["at"] = now
+            rights.sweep_inactive(db, now, notifier, root_of)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -205,7 +247,12 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
         if gone and claims.get("iat", 0) <= gone:  # a token from before the account was erased
             raise HTTPException(401, "sign_in")
         request.state.token = token
-        return core.ensure_user(db, time.time(), email)
+        # Accounts are only ever created at sign-up (/auth/verify), with consent and the age check.
+        row = db.execute("SELECT id FROM users WHERE email=? AND deleted_at IS NULL", (email,)).fetchone()
+        if not row:
+            raise HTTPException(401, "sign_in")
+        rights.touch(db, time.time(), row["id"])
+        return row["id"]
 
     User = Depends(current_user)
 
@@ -242,12 +289,23 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
         no_auth()
         if not body.consent:  # DPDP Act: no account without consent to the privacy notice
             raise HTTPException(422, "consent_required")
+        if not body.adult:  # s.9: no account for a child without verifiable parental consent, which we do not offer
+            raise HTTPException(422, "adults_only")
         try:
             tokens = signin.verify_code(body.email.lower(), body.code.strip())
         except auth.AuthError:
             raise HTTPException(401, "bad_code")
-        user_id = core.ensure_user(db, time.time(), body.email.lower())
-        privacy.record_consent(db, time.time(), user_id, body.policy_version or privacy.POLICY_VERSION)
+        now = time.time()
+        user_id = core.ensure_user(db, now, body.email.lower())
+        version = body.policy_version or privacy.POLICY_VERSION
+        privacy.record_consent(db, now, user_id, version)
+        with db:
+            db.execute("UPDATE users SET adult_confirmed_at=COALESCE(adult_confirmed_at, ?) WHERE id=?", (now, user_id))
+        current = rights.consents(db, user_id)
+        for purpose, granted in (("service", True), ("marketing_email", body.marketing_email), ("product_analytics", body.product_analytics)):
+            if current[purpose] != granted or purpose == "service":
+                rights.set_consent(db, now, user_id, purpose, granted, version)
+        rights.touch(db, now, user_id)
         return tokens
 
     @app.post("/auth/refresh")
@@ -293,11 +351,11 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
     async def state(user_id: str = User):
         now, root = time.time(), root_of(user_id)
         core.seen(db, now, user_id)  # this poll doubles as the app's heartbeat
-        email = db.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()[0]
+        email, display_name = db.execute("SELECT email, display_name FROM users WHERE id=?", (user_id,)).fetchone()
         s = db.execute("SELECT * FROM sessions WHERE user_id=? ORDER BY created_at DESC LIMIT 1", (user_id,)).fetchone()
         st = root.stats()
         return {
-            "me": {"email": email, "name": email.split("@")[0], "balance_paise": core.balance(db, user_id),
+            "me": {"email": email, "name": display_name or email.split("@")[0], "balance_paise": core.balance(db, user_id),
                    "month_usage_paise": core.month_usage(db, user_id, now), "test_mode": dev,
                    "payments": pay.name, "signed_in": signin is not None,
                    "topup_amounts": core.TOPUP_AMOUNTS, "topup_min": core.TOPUP_MIN, "topup_max": core.TOPUP_MAX},
@@ -326,6 +384,83 @@ def create_app(env=None, db_path=None, providers=None, tick_seconds=None, storag
         complete = privacy.erase_account(db, now, user_id, root_of(user_id), signin, getattr(request.state, "token", None))
         log.info("account erased: %s", user_id)
         return {"ok": True, "provider_deleted": complete}
+
+    @app.exception_handler(rights.RightsError)
+    async def rights_error(request: Request, e: rights.RightsError):
+        return JSONResponse({"error": e.code}, status_code=e.status)
+
+    @app.get("/privacy")
+    async def privacy_overview(user_id: str = User):
+        return {"consents": rights.consents(db, user_id), "purposes": rights.PURPOSES, "required": sorted(rights.REQUIRED),
+                "nominee": rights.nominee(db, user_id), "complaints": rights.grievances(db, user_id),
+                "processors": rights.PROCESSORS, "complaint_days": rights.GRIEVANCE_DAYS, "inactive_days": rights.INACTIVE_DAYS}
+
+    @app.post("/privacy/consents")
+    async def change_consent(body: Consent, user_id: str = User):
+        rights.set_consent(db, time.time(), user_id, body.purpose, body.granted, body.policy_version or privacy.POLICY_VERSION)
+        return rights.consents(db, user_id)
+
+    @app.get("/privacy/export")
+    async def export_data(user_id: str = User):
+        with db:
+            core.audit(db, time.time(), user_id, "data_exported")
+        return JSONResponse(rights.export(db, user_id, root_of(user_id)),
+                            headers={"content-disposition": 'attachment; filename="my-data.json"'})
+
+    @app.post("/privacy/profile")
+    async def correct_profile(body: Profile, user_id: str = User):
+        rights.set_display_name(db, time.time(), user_id, body.display_name)
+        return {"ok": True}
+
+    @app.post("/privacy/email")
+    async def correct_email(body: NewEmail, user_id: str = User):
+        """Change the sign-in email: the new address first proves itself with a code from /auth/code."""
+        no_auth()
+        try:
+            tokens = signin.verify_code(body.email.lower(), body.code.strip())
+        except auth.AuthError:
+            raise HTTPException(401, "bad_code")
+        rights.change_email(db, time.time(), user_id, body.email.lower())
+        return tokens
+
+    @app.get("/privacy/nominee")
+    async def get_nominee(user_id: str = User):
+        return rights.nominee(db, user_id)
+
+    @app.post("/privacy/nominee")
+    async def set_nominee(body: Nominee, user_id: str = User):
+        rights.set_nominee(db, time.time(), user_id, body.name, body.email, body.relation)
+        return rights.nominee(db, user_id)
+
+    @app.post("/privacy/nominee/remove")
+    async def remove_nominee(user_id: str = User):
+        rights.remove_nominee(db, time.time(), user_id)
+        return {"ok": True}
+
+    @app.post("/privacy/complaints", status_code=201)
+    async def file_complaint(body: Grievance, user_id: str = User):
+        gid = rights.file_grievance(db, time.time(), user_id, body.topic, body.message)
+        return {"id": gid, "due_days": rights.GRIEVANCE_DAYS}
+
+    def require_admin(request: Request):
+        admin = os.getenv("CONTROL_ADMIN_TOKEN")
+        if not admin or not secrets.compare_digest(request.headers.get("x-admin-token", ""), admin):
+            raise HTTPException(404)
+
+    @app.get("/admin/complaints")
+    async def open_complaints(request: Request):
+        require_admin(request)
+        return [dict(r) for r in db.execute("SELECT id, created_at, topic, message, status, due_at FROM grievances WHERE status='open' ORDER BY due_at")]
+
+    @app.post("/admin/complaints/{gid}/answer")
+    async def answer_complaint(gid: str, request: Request):
+        require_admin(request)
+        try:
+            body = Answer.model_validate(await request.json())
+        except Exception:
+            raise HTTPException(422, "bad answer")
+        rights.answer_grievance(db, time.time(), gid, body.answer, notifier)
+        return {"ok": True}
 
     @app.post("/notices/{notice_id}/read")
     async def read_notice(notice_id: int, user_id: str = User):

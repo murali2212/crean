@@ -66,6 +66,10 @@ USER_COLUMNS = {
     "consented_at": "REAL",          # when the user accepted the privacy notice (DPDP Act consent)
     "policy_version": "TEXT",        # which version of the notice they accepted
     "deleted_at": "REAL",            # account erased; only anonymous billing records stay (tax law)
+    "display_name": "TEXT",          # the user can correct how they are called (DPDP Act s.12)
+    "adult_confirmed_at": "REAL",    # confirmed 18 or older at sign-up (DPDP Act s.9)
+    "last_active_at": "REAL",        # inactive accounts are erased after a warning (DPDP Act s.8(7))
+    "inactive_warned_at": "REAL",
 }
 
 SESSION_COLUMNS = {

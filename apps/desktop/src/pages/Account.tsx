@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import brand from '../../../../brand/brand.json'
 import { api, explain, saveTokens, type Settings as SettingsData, type WalletData } from '../api'
 import { FileBrowser } from '../FileBrowser'
+import { PrivacySettings } from './PrivacySettings'
 import { useStore } from '../store'
 import { AppIcon, Bar, bytes, Chip, clock, dateTime, EmptyState, hashPath, MoneyInput, rupees, rupeesShort, runway, Skeleton, Tabs, Toggle } from '../ui'
 
@@ -166,7 +167,7 @@ export function Billing() {
 
 const SECTIONS = [
   ['general', 'General'], ['account', 'Account'], ['storage', 'Storage'], ['applications', 'Applications'],
-  ['apps-overlay', 'Apps & Overlay'], ['notifications', 'Notifications'], ['security', 'Security'], ['billing', 'Billing'],
+  ['apps-overlay', 'Apps & Overlay'], ['notifications', 'Notifications'], ['security', 'Security'], ['privacy', 'Privacy'], ['billing', 'Billing'],
 ] as const
 
 export function Settings() {
@@ -244,6 +245,7 @@ export function Settings() {
             </dl>
           </>
         )}
+        {section === 'privacy' && <PrivacySettings />}
         {section === 'account' && (
           <>
             <h2>Account</h2>

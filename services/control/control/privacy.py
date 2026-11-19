@@ -44,13 +44,16 @@ def erase_account(db, now, user_id, drive, signin=None, access_token=None):
     with db:
         # Only a one-way hash of the email stays, so tokens issued before the erasure are refused.
         db.execute("INSERT OR REPLACE INTO erasures(email_hash, at) VALUES(?, ?)", (email_hash(email), now))
-        for table in ("projects", "renders", "trash", "settings", "audit_log", "notices"):
+        for table in ("projects", "renders", "trash", "settings", "audit_log", "notices", "grievances", "nominees"):
             db.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
         db.execute("DELETE FROM nodes WHERE session_id IN (SELECT id FROM sessions WHERE user_id=?)", (user_id,))
         # Keep only what billing records need: app, rate, amounts, times. Nothing that identifies the person.
         db.execute("UPDATE sessions SET project_id=NULL, open_path=NULL, client_ip=NULL, pair_pin=NULL, node_token_hash=NULL WHERE user_id=?", (user_id,))
         db.execute("UPDATE payments SET checkout_url=NULL WHERE user_id=?", (user_id,))
-        db.execute("UPDATE users SET email=?, deleted_at=?, consented_at=NULL WHERE id=?", (f"erased-{uuid.uuid4().hex}@erased.invalid", now, user_id))
+        # The consent log stays, tied only to the anonymous id, as proof of what was agreed and withdrawn.
+        db.execute("INSERT INTO consent_log(user_id, purpose, granted, policy_version, at) VALUES(?, 'service', 0, NULL, ?)", (user_id, now))
+        db.execute("UPDATE users SET email=?, deleted_at=?, consented_at=NULL, display_name=NULL, adult_confirmed_at=NULL WHERE id=?",
+                   (f"erased-{uuid.uuid4().hex}@erased.invalid", now, user_id))
     if signin is not None:
         try:
             signin.delete_user(access_token)

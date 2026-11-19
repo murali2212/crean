@@ -6,7 +6,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from control import auth, core, drive, nodes, payments, privacy, s3drive, storage_creds, work
+from control import auth, core, drive, nodes, payments, privacy, rights, s3drive, storage_creds, work
 from control.app import create_app
 from control.providers.mock import MockProvider
 
@@ -398,6 +398,7 @@ def test_prod_refuses_to_start_without_a_real_provider_and_hides_dev_routes(tmp_
                                  payments_provider=payments.MockPayments("http://test"), auth_provider=signin))
     assert prod.get("/state").status_code == 401
     assert prod.post("/wallet/topup", json={"amount_paise": 10000, "idem_key": "abcdefgh"}).status_code == 401
+    core.ensure_user(prod.app.state.db, 0, "a@test.in")  # accounts exist only after sign-up
     token = signin._tokens("a@test.in")["access_token"]
     assert prod.get("/state", headers={"authorization": f"Bearer {token}"}).status_code == 200
     assert prod.post("/wallet/topup", json={"amount_paise": 10000, "idem_key": "abcdefgh"}, headers={"authorization": f"Bearer {token}"}).status_code == 404
@@ -582,9 +583,9 @@ def test_mock_sign_in_flow(tmp_path, caplog):
     assert api.post("/auth/code", json={"email": "not-an-email"}).status_code == 422
     assert api.post("/auth/code", json={"email": "Asha@Studio.in"}).status_code == 200
     code = signin.codes["asha@studio.in"][0]
-    assert api.post("/auth/verify", json={"email": "asha@studio.in", "code": "000000" if code != "000000" else "111111", "consent": True}).status_code == 401
+    assert api.post("/auth/verify", json={"email": "asha@studio.in", "code": "000000" if code != "000000" else "111111", "consent": True, "adult": True}).status_code == 401
     assert api.post("/auth/verify", json={"email": "asha@studio.in", "code": code}).status_code == 422  # no consent, no account
-    tokens = api.post("/auth/verify", json={"email": "asha@studio.in", "code": code, "consent": True, "policy_version": "2026-11-19"}).json()
+    tokens = api.post("/auth/verify", json={"email": "asha@studio.in", "code": code, "consent": True, "adult": True, "policy_version": "2026-11-19"}).json()
     me = api.get("/state", headers={"authorization": f"Bearer {tokens['access_token']}"}).json()["me"]
     assert me["email"] == "asha@studio.in"
     again = api.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).json()
@@ -655,7 +656,7 @@ def two(tmp_path, monkeypatch):
 
     def login(email):
         api.post("/auth/code", json={"email": email})
-        tokens = api.post("/auth/verify", json={"email": email, "code": signin.codes[email][0], "consent": True}).json()
+        tokens = api.post("/auth/verify", json={"email": email, "code": signin.codes[email][0], "consent": True, "adult": True}).json()
         return {"authorization": f"Bearer {tokens['access_token']}"}
 
     return api, login, notifier, tmp_path
@@ -750,3 +751,122 @@ def test_mock_sign_in_log_masks_the_email(caplog):
     with caplog.at_level("WARNING"):
         signin.send_code("asha@studio.in")
     assert "asha@studio.in" not in caplog.text and "a***@studio.in" in caplog.text
+
+
+# ---- DPDP Act rights: age, consent per purpose, access, correction, nominee, complaints, inactivity --
+
+def signup(api, signin, email, **extra):
+    api.post("/auth/code", json={"email": email})
+    return api.post("/auth/verify", json={"email": email, "code": signin.codes[email][0], "consent": True, **extra})
+
+
+@pytest.fixture
+def rights_api(tmp_path, monkeypatch):
+    signin, notifier = auth.MockAuth(), privacy.LogNotifier()
+    monkeypatch.setenv("CONTROL_ADMIN_TOKEN", "admin-secret")
+    app = create_app(env="dev", db_path=":memory:", tick_seconds=0, storage=tmp_path / "files", auth_provider=signin, notifier=notifier,
+                     providers=[MockProvider("m", price=1500, latency_ms=18, boot_seconds=0)], payments_provider=payments.MockPayments("http://t"))
+    api = TestClient(app, follow_redirects=False)
+    r = signup(api, signin, "asha@studio.in", adult=True)
+    return api, signin, notifier, {"authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_minors_cannot_sign_up_and_no_account_is_created(tmp_path):
+    signin = auth.MockAuth()
+    api = TestClient(create_app(env="dev", db_path=":memory:", tick_seconds=0, storage=tmp_path, auth_provider=signin))
+    assert signup(api, signin, "kid@school.in").status_code == 422
+    assert api.app.state.db.execute("SELECT COUNT(*) FROM users WHERE email='kid@school.in'").fetchone()[0] == 0
+    stray = signin._tokens("kid@school.in")["access_token"]  # a valid token alone never creates an account
+    assert api.get("/state", headers={"authorization": f"Bearer {stray}"}).status_code == 401
+
+
+def test_optional_purposes_are_off_unless_chosen_and_withdrawn_as_easily(rights_api):
+    api, _, _, h = rights_api
+    p = api.get("/privacy", headers=h).json()
+    assert p["consents"] == {"service": True, "marketing_email": False, "product_analytics": False}
+    assert api.post("/privacy/consents", json={"purpose": "marketing_email", "granted": True}, headers=h).json()["marketing_email"] is True
+    assert api.post("/privacy/consents", json={"purpose": "marketing_email", "granted": False}, headers=h).json()["marketing_email"] is False
+    assert api.post("/privacy/consents", json={"purpose": "service", "granted": False}, headers=h).json()["error"] == "withdraw_by_deleting_account"
+    log = api.app.state.db.execute("SELECT purpose, granted FROM consent_log ORDER BY id").fetchall()
+    assert [tuple(r) for r in log][-2:] == [("marketing_email", 1), ("marketing_email", 0)]  # every change kept
+
+
+def test_download_my_data_covers_everything_held_and_who_processes_it(rights_api):
+    api, _, _, h = rights_api
+    api.put("/drive/file", params={"path": "notes.txt"}, content=b"hello", headers=h)
+    api.post("/projects", json={"name": "Film", "app_id": "blender"}, headers=h)
+    r = api.get("/privacy/export", headers=h)
+    assert "attachment" in r.headers["content-disposition"]
+    d = r.json()
+    assert d["profile"]["email"] == "asha@studio.in" and d["profile"]["adult_confirmed_at"]
+    assert [f["path"] for f in d["files"]] and d["projects"][0]["name"] == "Film"
+    assert d["processors"] and d["stored_in"].startswith("India") and d["consents"]["history"]
+
+
+def test_user_can_correct_name_and_email(rights_api):
+    api, signin, _, h = rights_api
+    assert api.post("/privacy/profile", json={"display_name": "  Asha   R  "}, headers=h).status_code == 200
+    assert api.get("/state", headers=h).json()["me"]["name"] == "Asha R"
+    api.post("/auth/code", json={"email": "asha.r@studio.in"})
+    assert api.post("/privacy/email", json={"email": "asha.r@studio.in", "code": "0000000"}, headers=h).status_code == 401
+    tokens = api.post("/privacy/email", json={"email": "asha.r@studio.in", "code": signin.codes["asha.r@studio.in"][0]}, headers=h).json()
+    me = api.get("/state", headers={"authorization": f"Bearer {tokens['access_token']}"}).json()["me"]
+    assert me["email"] == "asha.r@studio.in" and me["name"] == "Asha R"  # same account, corrected address
+
+
+def test_nominee_can_be_set_changed_and_removed(rights_api):
+    api, _, _, h = rights_api
+    assert api.post("/privacy/nominee", json={"name": "Ravi", "email": "Ravi@x.in", "relation": "Brother"}, headers=h).json()["email"] == "ravi@x.in"
+    api.post("/privacy/nominee", json={"name": "Ravi K", "email": "ravi@x.in", "relation": "Brother"}, headers=h)
+    assert api.get("/privacy/nominee", headers=h).json()["name"] == "Ravi K"
+    api.post("/privacy/nominee/remove", headers=h)
+    assert api.get("/privacy/nominee", headers=h).json() is None
+
+
+def test_complaint_gets_a_ticket_a_deadline_and_an_answer(rights_api):
+    api, _, notifier, h = rights_api
+    r = api.post("/privacy/complaints", json={"topic": "Data I did not expect", "message": "Why is my IP address used?"}, headers=h).json()
+    assert r["id"].startswith("PG-") and r["due_days"] == rights.GRIEVANCE_DAYS
+    mine = api.get("/privacy", headers=h).json()["complaints"][0]
+    assert mine["status"] == "open" and mine["due_at"] - mine["created_at"] == rights.GRIEVANCE_DAYS * 86400
+    assert api.get("/admin/complaints").status_code == 404
+    assert [c["id"] for c in api.get("/admin/complaints", headers={"x-admin-token": "admin-secret"}).json()] == [r["id"]]
+    api.post(f"/admin/complaints/{r['id']}/answer", json={"answer": "Only to open the stream to your PC."}, headers={"x-admin-token": "admin-secret"})
+    assert api.get("/privacy", headers=h).json()["complaints"][0]["status"] == "answered" and notifier.sent
+
+
+def test_inactive_accounts_are_warned_48_hours_ahead_then_erased(tmp_path):
+    db = core.connect(":memory:")
+    notifier = privacy.LogNotifier()
+    now = 2_000_000_000.0
+    user = core.ensure_user(db, now - rights.INACTIVE_DAYS * 86400 - 10, "old@x.in")
+    active = core.ensure_user(db, now - 86400, "new@x.in")
+    root_of = lambda uid: drive.LocalDrive(tmp_path / uid)
+    assert rights.sweep_inactive(db, now, notifier, root_of) == {"warned": 1, "erased": 0}  # warning first
+    assert rights.sweep_inactive(db, now + 3600, notifier, root_of) == {"warned": 0, "erased": 0}  # not before 48 hours
+    assert rights.sweep_inactive(db, now + rights.WARN_BEFORE_S, notifier, root_of) == {"warned": 0, "erased": 1}
+    assert db.execute("SELECT deleted_at FROM users WHERE id=?", (user,)).fetchone()[0] is not None
+    assert db.execute("SELECT deleted_at FROM users WHERE id=?", (active,)).fetchone()[0] is None
+
+
+def test_coming_back_after_the_warning_keeps_the_account(tmp_path):
+    db = core.connect(":memory:")
+    now = 2_000_000_000.0
+    user = core.ensure_user(db, now - rights.INACTIVE_DAYS * 86400 - 10, "back@x.in")
+    root_of = lambda uid: drive.LocalDrive(tmp_path / uid)
+    rights.sweep_inactive(db, now, privacy.LogNotifier(), root_of)
+    rights.touch(db, now + 60, user)  # opened the app
+    assert rights.sweep_inactive(db, now + rights.WARN_BEFORE_S, privacy.LogNotifier(), root_of)["erased"] == 0
+
+
+def test_s3_writes_are_encrypted_at_rest(monkeypatch):
+    from moto import mock_aws
+    for k, v in {"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test", "AWS_DEFAULT_REGION": "ap-south-1"}.items():
+        monkeypatch.setenv(k, v)
+    with mock_aws():
+        s3 = s3drive.client()
+        s3.create_bucket(Bucket="files", CreateBucketConfiguration={"LocationConstraint": "ap-south-1"})
+        api = TestClient(create_app(env="dev", db_path=":memory:", tick_seconds=0, storage=lambda uid: s3drive.S3Drive(s3, "files", f"drive/{uid}/")))
+        api.put("/drive/file", params={"path": "a.txt"}, content=b"x")
+        key = s3.list_objects_v2(Bucket="files")["Contents"][0]["Key"]
+        assert s3.head_object(Bucket="files", Key=key)["ServerSideEncryption"] == "AES256"

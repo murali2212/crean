@@ -125,7 +125,7 @@ class S3Drive:
     # ---- changes -------------------------------------------------------------
 
     def _mark(self, rel):
-        self.s3.put_object(Bucket=self.bucket, Key=self._dir_prefix(rel), Body=b"")
+        self.s3.put_object(Bucket=self.bucket, Key=self._dir_prefix(rel), Body=b"", ServerSideEncryption="AES256")
 
     def ensure_dir(self, rel):
         rel, sofar = clean(rel), []
@@ -155,9 +155,9 @@ class S3Drive:
                 pairs.append((None, dp))  # folder had no marker of its own: give the new one a marker
         for a, b in pairs:
             if a is None:
-                self.s3.put_object(Bucket=self.bucket, Key=b, Body=b"")
+                self.s3.put_object(Bucket=self.bucket, Key=b, Body=b"", ServerSideEncryption="AES256")
             else:
-                self.s3.copy({"Bucket": self.bucket, "Key": a}, self.bucket, b)  # managed copy, works above 5 GB
+                self.s3.copy({"Bucket": self.bucket, "Key": a}, self.bucket, b, ExtraArgs={"ServerSideEncryption": "AES256"})  # managed copy, works above 5 GB
         if delete:
             keys = [a for a, _ in pairs if a]
             for i in range(0, len(keys), 1000):
@@ -239,7 +239,7 @@ class S3Drive:
         async def flush():
             nonlocal upload_id
             if upload_id is None:
-                upload_id = (await asyncio.to_thread(self.s3.create_multipart_upload, Bucket=self.bucket, Key=key))["UploadId"]
+                upload_id = (await asyncio.to_thread(self.s3.create_multipart_upload, Bucket=self.bucket, Key=key, ServerSideEncryption="AES256"))["UploadId"]
             n = len(parts) + 1
             r = await asyncio.to_thread(self.s3.upload_part, Bucket=self.bucket, Key=key, UploadId=upload_id, PartNumber=n, Body=bytes(buf))
             parts.append({"PartNumber": n, "ETag": r["ETag"]})
@@ -255,7 +255,7 @@ class S3Drive:
                 if len(buf) >= PART_BYTES:
                     await flush()
             if upload_id is None:
-                await asyncio.to_thread(self.s3.put_object, Bucket=self.bucket, Key=key, Body=bytes(buf))
+                await asyncio.to_thread(self.s3.put_object, Bucket=self.bucket, Key=key, Body=bytes(buf), ServerSideEncryption="AES256")
             else:
                 if buf:
                     await flush()
