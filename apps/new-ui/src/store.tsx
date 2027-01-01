@@ -111,7 +111,7 @@ export function tick(s: State, idleSeconds: number, online: boolean): State {
 }
 
 /** Seconds since the last keyboard or mouse input on this PC (from Electron), 0 in a browser. */
-const idleSeconds = () => (window as unknown as { cura?: { idleSeconds?: () => number } }).cura?.idleSeconds?.() ?? 0;
+const idleSeconds = () => (window as unknown as { crean?: { idleSeconds?: () => number } }).crean?.idleSeconds?.() ?? 0;
 
 /** Minutes of credit left at the running app's rate. */
 export const minutesLeft = (s: State) => {

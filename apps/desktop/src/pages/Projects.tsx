@@ -83,7 +83,7 @@ function ProjectDialog({ project, onClose }: { project?: Project; onClose: () =>
               ))}
             </div>
           </div>
-          <p className="muted" style={{ fontSize: 14 }}>Cura creates these folders in Cloud Drive: <span className="num">{FOLDERS.join(' · ')}</span></p>
+          <p className="muted" style={{ fontSize: 14 }}>Crean creates these folders in Cloud Drive: <span className="num">{FOLDERS.join(' · ')}</span></p>
         </>
       )}
     </Dialog>
@@ -270,7 +270,7 @@ export function ProjectDetail({ id }: { id: string }) {
             <dt>Region</dt><dd>India, nearest available, chosen automatically</dd>
             <dt>Project files</dt><dd className="num">Mounted at D:\{p.folder.replace(/\//g, '\\')}</dd>
           </dl>
-          <p className="hint">Cura prepares this environment each time the project opens. Pinning exact versions and environment variables per project arrives with Project Runtime.</p>
+          <p className="hint">Crean prepares this environment each time the project opens. Pinning exact versions and environment variables per project arrives with Project Runtime.</p>
         </article>
       )}
       {tab === 'plugins' && <div className="card glass"><EmptyState icon={<Puzzle size={24} />} title="No plugins tracked yet">Per-project plugins and add-ons, installed automatically when the project opens, arrive with Project Runtime.</EmptyState></div>}

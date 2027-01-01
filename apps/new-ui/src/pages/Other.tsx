@@ -122,12 +122,12 @@ const SECTIONS: Record<string, Row[]> = {
   'General': [
     { label: 'Language', value: 'English' },
     { label: 'Appearance', sub: 'Follows your Windows light or dark setting', value: 'Dark (from Windows)' },
-    { label: 'Opening animation', sub: 'Plays when you open Cura yourself', toggle: 'intro' },
-    { label: 'Opening sound', sub: 'Never plays when Cura starts with Windows', toggle: 'sound' }
+    { label: 'Opening animation', sub: 'Plays when you open Crean yourself', toggle: 'intro' },
+    { label: 'Opening sound', sub: 'Never plays when Crean starts with Windows', toggle: 'sound' }
   ],
   'Startup & tray': [
-    { label: 'Start Cura with Windows', sub: 'Starts quietly in the system tray', toggle: 'boot' },
-    { label: 'Closing the window keeps Cura in the tray', sub: 'Sessions and renders keep running', toggle: 'tray' },
+    { label: 'Start Crean with Windows', sub: 'Starts quietly in the system tray', toggle: 'boot' },
+    { label: 'Closing the window keeps Crean in the tray', sub: 'Sessions and renders keep running', toggle: 'tray' },
     { label: 'Floating overlay during sessions', sub: 'Small always-on-top timer and cost. Off by default', toggle: 'overlay' }
   ],
   'Sessions & auto-stop': [
@@ -145,7 +145,7 @@ const SECTIONS: Record<string, Row[]> = {
   ],
   'Cloud Drive': [
     { label: 'Drive letter', sub: 'How Cloud Drive shows on your PC', value: 'D:' },
-    { label: 'Connect drive when Cura starts', toggle: 'sync' },
+    { label: 'Connect drive when Crean starts', toggle: 'sync' },
     { label: 'Keep offline copies of open projects', sub: 'Uses space on your PC', toggle: 'offline' },
     { label: 'Storage plan', sub: '9.8 GB of 50 GB used', button: 'Change' }
   ],

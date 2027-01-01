@@ -24,11 +24,11 @@ type Ctx = {
   live: Session | null
   app: (id: string) => CloudApp | undefined
   project: (id: string | null) => Project | undefined
-  /** Launch an app, alone or with a project. It opens as its own window, never inside Cura. */
+  /** Launch an app, alone or with a project. It opens as its own window, never inside Crean. */
   /** confirmed: the caller already asked to save and stop the running app (Home's own dialog). */
   open: (appId: string, projectId?: string, confirmed?: boolean, openPath?: string) => Promise<void>
   stopSession: () => Promise<void>
-  /** Bring the running app's window forward, or explain where it is when Cura runs in a browser. */
+  /** Bring the running app's window forward, or explain where it is when Crean runs in a browser. */
   showApp: () => void
   openControlCenter: (section?: string) => void
   /** The launch-progress dialog, used when there is no desktop shell to open a launch window. */
@@ -124,7 +124,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const openControlCenter = (section = 'overview') => (window.desktop ? window.desktop.openControlCenter(section) : go(`control/${section}`))
     const showApp = () => {
       if (window.desktop) return window.desktop.showAppWindow()
-      toast(`${app(live?.app_id ?? '')?.name ?? 'The app'} opens as its own window in the Cura desktop app. Here it is simulated.`)
+      toast(`${app(live?.app_id ?? '')?.name ?? 'The app'} opens as its own window in the Crean desktop app. Here it is simulated.`)
     }
 
     async function stopSession() {
@@ -148,7 +148,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         const ok = confirmed || await confirm({
           title: `${app(live.app_id)?.name} is still open`,
-          body: `Cura runs one cloud app at a time. Save and stop ${app(live.app_id)?.name}, then open ${target.name}? Your work is saved first.`,
+          body: `Crean runs one cloud app at a time. Save and stop ${app(live.app_id)?.name}, then open ${target.name}? Your work is saved first.`,
           action: `Save and open ${target.name}`,
           cancel: `Keep ${app(live.app_id)?.name}`,
         })
@@ -195,7 +195,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return (
       <div className="legacy" style={{ height: '100%' }}><div className="boot">
         <div className="skeleton" style={{ width: 180, height: 22 }} />
-        <p>{offlineSince ? 'Can\'t reach Cura right now. Retrying…' : 'Loading Cura…'}</p>
+        <p>{offlineSince ? 'Can\'t reach Crean right now. Retrying…' : 'Loading Crean…'}</p>
       </div></div>
     )
   }

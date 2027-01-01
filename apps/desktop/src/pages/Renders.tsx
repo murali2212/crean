@@ -154,7 +154,7 @@ export function Renders() {
   return (
     <>
       <div className="section-head" style={{ marginTop: 0 }}>
-        <p className="lead" style={{ margin: 0 }}>Renders run on their own cloud machines, separate from any app you have open. Keep working, or close Cura; they carry on.</p>
+        <p className="lead" style={{ margin: 0 }}>Renders run on their own cloud machines, separate from any app you have open. Keep working, or close Crean; they carry on.</p>
         <button className="primary" onClick={() => setCreating(true)}><Plus size={18} /> New render</button>
       </div>
       {!s.me.test_mode && <div className="banner warn"><span>Render machines are not built yet. Jobs wait in the queue until they are.</span></div>}

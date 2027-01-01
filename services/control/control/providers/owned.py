@@ -2,7 +2,7 @@
 
 Nothing is created or destroyed. Each session borrows the machine: the control plane writes the agent's
 boot.json over SSH and restarts the agent service; when the session ends it stops the service, which
-closes the app and unmounts the drive (images/ubuntu-node/cura-agent.service). One session at a time.
+closes the app and unmounts the drive (images/ubuntu-node/crean-agent.service). One session at a time.
 
 Switch on with CONTROL_PROVIDERS=owned and:
   CONTROL_OWNED_HOST               user@address of the machine (key-based SSH login, user with sudo)
@@ -51,10 +51,10 @@ class OwnedProvider:
         if self.node is not None:
             raise RuntimeError(f"{self.name} is busy with session {self.node['name']}")
         boot = {"control_url": self.control_url, "token": bootstrap["token"], "sunshine_password": self.sunshine_password,
-                "on_stop": "end_session", "mountpoint": "/mnt/cura", "display": ":0"}
-        # /etc/cura belongs to the login user, which is also the user the agent service runs as (setup.sh).
-        self.run('sudo install -d -m 700 -o "$USER" /etc/cura && umask 077 && cat > /etc/cura/boot.json', stdin=json.dumps(boot))
-        self.run("sudo systemctl restart cura-agent")
+                "on_stop": "end_session", "mountpoint": "/mnt/crean", "display": ":0"}
+        # /etc/crean belongs to the login user, which is also the user the agent service runs as (setup.sh).
+        self.run('sudo install -d -m 700 -o "$USER" /etc/crean && umask 077 && cat > /etc/crean/boot.json', stdin=json.dumps(boot))
+        self.run("sudo systemctl restart crean-agent")
         self.node = {"id": f"{self.name}-{name}", "name": name}
         return self.node["id"]
 
@@ -74,7 +74,7 @@ class OwnedProvider:
         if not self.node or self.node["id"] != node_id:
             return
         try:
-            self.run("sudo systemctl stop cura-agent && rm -f /etc/cura/boot.json")
+            self.run("sudo systemctl stop crean-agent && rm -f /etc/crean/boot.json")
         finally:
             self.node = None
 

@@ -14,7 +14,7 @@ export function Drive() {
   return (
     <>
       <div className="section-head" style={{ marginTop: 0, alignItems: 'flex-start' }}>
-        <p className="lead" style={{ margin: 0 }}>Your files live here and show up as the <strong>Cura (D:)</strong> drive in File Explorer. Apps you open in the cloud see the same files.</p>
+        <p className="lead" style={{ margin: 0 }}>Your files live here and show up as the <strong>Crean (D:)</strong> drive in File Explorer. Apps you open in the cloud see the same files.</p>
         <div className="card glass" style={{ padding: '14px 20px', minWidth: 260 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}><strong className="num">{bytes(used_bytes)} used</strong><small>of {bytes(quota_bytes)}</small></div>
           <div style={{ marginTop: 10 }}><Bar value={Math.max(used_bytes / quota_bytes, 0.02)} tone={used_bytes / quota_bytes > 0.95 ? 'bad' : undefined} label="Storage used" /></div>

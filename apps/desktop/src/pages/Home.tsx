@@ -83,7 +83,7 @@ export function Applications() {
   const shown = s.apps.filter((a) => category === 'All' || a.category === category)
   return (
     <>
-      <p className="lead">Open an app and Cura prepares the machine, the application and your files. It opens on your desktop as its own window. Billed by the minute only while it is open; starting up is free.</p>
+      <p className="lead">Open an app and Crean prepares the machine, the application and your files. It opens on your desktop as its own window. Billed by the minute only while it is open; starting up is free.</p>
       <Tabs tabs={CATEGORIES} value={category} onChange={(c) => go(c === 'All' ? 'apps' : `apps/${encodeURIComponent(c)}`)} />
       {category === 'Custom Applications' ? (
         <div className="card glass">

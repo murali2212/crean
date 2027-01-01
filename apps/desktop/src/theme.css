@@ -1,5 +1,5 @@
-/* Cura theme. Copied exactly from the shared <helmet><style> of the design files
-   (cura-design-reference/*.dc.html). Each class carries :not(.legacy *) so it never mixes
+/* Crean theme. Copied exactly from the shared <helmet><style> of the design files
+   (crean-design-reference/*.dc.html). Each class carries :not(.legacy *) so it never mixes
    with the older screens that still use styles.css. Fonts: the bundled variable fonts are
    registered under the exact family names the design uses. */
 @font-face{font-family:'Urbanist';font-style:normal;font-weight:100 900;font-display:swap;src:url('@fontsource-variable/urbanist/files/urbanist-latin-wght-normal.woff2') format('woff2-variations')}

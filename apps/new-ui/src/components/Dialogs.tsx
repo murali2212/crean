@@ -95,7 +95,7 @@ function AddCredits() {
   );
 }
 
-const SOURCES = ['Use a render', 'Upload image', 'Grab a frame', 'Cura pattern'];
+const SOURCES = ['Use a render', 'Upload image', 'Grab a frame', 'Crean pattern'];
 
 function Cover({ projectId }: { projectId: string }) {
   const { s, closeDialog, setCover } = useStore();
@@ -146,7 +146,7 @@ function SwitchApp({ appId, projectId }: { appId: string; projectId: string | nu
     <Modal label="Switch app" small>
       <Head kicker="One app at a time" title={`Stop ${running.name} and launch ${next.name}?`} />
       <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: 'var(--text-2)' }}>
-        {running.name} is still running. Save your work in it first: Cura closes its window and stops billing before {next.name} starts.
+        {running.name} is still running. Save your work in it first: Crean closes its window and stops billing before {next.name} starts.
       </p>
       <div className="dialog-foot"><span className="spacer" /><button className="btn btn-ghost" onClick={closeDialog}>Keep {running.name}</button><button className="btn btn-primary" onClick={() => forceStart(appId, projectId)}>Stop and launch</button></div>
     </Modal>
@@ -183,7 +183,7 @@ function Stopped({ appId, reason, cost }: { appId: string; reason: StopReason; c
     <Modal label="Session stopped" small>
       <Head kicker="Session stopped" title={`${app.name} was stopped`} />
       <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: 'var(--text-2)' }}>
-        {STOP_TEXT[reason]} Cura closed {app.name} and stopped billing. This session cost {formatINR(Math.round(cost * 100) / 100)}. Your files are saved on D:.
+        {STOP_TEXT[reason]} Crean closed {app.name} and stopped billing. This session cost {formatINR(Math.round(cost * 100) / 100)}. Your files are saved on D:.
       </p>
       <div className="dialog-foot">
         <span className="spacer" />

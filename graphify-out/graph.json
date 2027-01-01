@@ -37,8 +37,8 @@
         "source_file": "docs/PRODUCTION_PLAN.md"
       },
       {
-        "id": "cura_ui_surfaces",
-        "label": "Cura PC surfaces over background service",
+        "id": "crean_ui_surfaces",
+        "label": "Crean PC surfaces over background service",
         "nodes": [
           "production_plan_bg_service",
           "production_plan_tray_panel",
@@ -162,7 +162,7 @@
       "id": "src_main_safety_render"
     },
     {
-      "label": "Cura (formerly Evify)",
+      "label": "Crean (formerly Evify)",
       "file_type": "document",
       "source_file": "docs/PRODUCTION_PLAN.md",
       "source_location": null,
@@ -171,8 +171,8 @@
       "author": null,
       "contributor": null,
       "community": 18,
-      "norm_label": "cura (formerly evify)",
-      "id": "production_plan_cura"
+      "norm_label": "crean (formerly evify)",
+      "id": "production_plan_crean"
     },
     {
       "label": "Shadow PC",
@@ -851,7 +851,7 @@
       "id": "production_plan_grace"
     },
     {
-      "label": "No Creative Workspace inside Cura",
+      "label": "No Creative Workspace inside Crean",
       "file_type": "rationale",
       "source_file": "docs/PRODUCTION_PLAN.md",
       "source_location": null,
@@ -860,7 +860,7 @@
       "author": null,
       "contributor": null,
       "community": 19,
-      "norm_label": "no creative workspace inside cura",
+      "norm_label": "no creative workspace inside crean",
       "id": "production_plan_no_workspace"
     },
     {
@@ -1111,7 +1111,7 @@
       "id": "production_plan_overlay"
     },
     {
-      "label": "Cura Control Center",
+      "label": "Crean Control Center",
       "file_type": "rationale",
       "source_file": "docs/PRODUCTION_PLAN.md",
       "source_location": null,
@@ -1120,7 +1120,7 @@
       "author": null,
       "contributor": null,
       "community": 8,
-      "norm_label": "cura control center",
+      "norm_label": "crean control center",
       "id": "production_plan_control_center"
     },
     {
@@ -2346,7 +2346,7 @@
       "id": "mvp_plan_b4"
     },
     {
-      "label": "Repo layout cura-app",
+      "label": "Repo layout crean-app",
       "file_type": "rationale",
       "source_file": "docs/MVP_PLAN.md",
       "source_location": null,
@@ -2355,7 +2355,7 @@
       "author": null,
       "contributor": null,
       "community": 3,
-      "norm_label": "repo layout cura-app",
+      "norm_label": "repo layout crean-app",
       "id": "mvp_plan_layout"
     },
     {
@@ -2424,7 +2424,7 @@
       "id": "mvp_plan_w2"
     },
     {
-      "label": "Weeks 4-5: Cura desktop",
+      "label": "Weeks 4-5: Crean desktop",
       "file_type": "rationale",
       "source_file": "docs/MVP_PLAN.md",
       "source_location": null,
@@ -2433,7 +2433,7 @@
       "author": null,
       "contributor": null,
       "community": 8,
-      "norm_label": "weeks 4-5: cura desktop",
+      "norm_label": "weeks 4-5: crean desktop",
       "id": "mvp_plan_w4"
     },
     {
@@ -5707,7 +5707,7 @@
       "source_file": "docs/PRODUCTION_PLAN.md",
       "source_location": null,
       "weight": 1.0,
-      "source": "production_plan_cura",
+      "source": "production_plan_crean",
       "target": "production_plan_bg_service"
     },
     {
@@ -5717,7 +5717,7 @@
       "source_file": "docs/PRODUCTION_PLAN.md",
       "source_location": null,
       "weight": 1.0,
-      "source": "production_plan_cura",
+      "source": "production_plan_crean",
       "target": "production_plan_cloud_drive"
     },
     {
@@ -17092,8 +17092,8 @@
       "source_file": "docs/PRODUCTION_PLAN.md"
     },
     {
-      "id": "cura_ui_surfaces",
-      "label": "Cura PC surfaces over background service",
+      "id": "crean_ui_surfaces",
+      "label": "Crean PC surfaces over background service",
       "nodes": [
         "production_plan_bg_service",
         "production_plan_tray_panel",

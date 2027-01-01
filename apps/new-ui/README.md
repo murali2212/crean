@@ -1,4 +1,4 @@
-# Cura — desktop app UI (red + black)
+# Crean — desktop app UI (red + black)
 
 Front end only. Everything runs on mock data in `src/data.ts`. Anything not real (payments, session billing, sharing) is labelled **Simulated** in the UI.
 

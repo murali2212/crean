@@ -1,4 +1,4 @@
-# Graph Report - A:/cura-app  (2026-11-14)
+# Graph Report - A:/crean-app  (2026-11-14)
 
 ## Corpus Check
 - 35 files · ~99,999 words
@@ -60,7 +60,7 @@
 ## Hyperedges (group relationships)
 - **Cloud app launch pipeline** — production_plan_credit_gate, production_plan_health_gate, production_plan_node_agent, production_plan_auto_pair, production_plan_conn_broker, production_plan_native_window, production_plan_bg_service [EXTRACTED 0.95]
 - **Wallet safety net against runaway bills** — production_plan_meter, production_plan_warnings, production_plan_zero_kill, production_plan_idle, production_plan_dead_man, production_plan_credit_gate [EXTRACTED 0.95]
-- **Cura PC surfaces over background service** — production_plan_bg_service, production_plan_tray_panel, production_plan_overlay, production_plan_control_center [EXTRACTED 0.95]
+- **Crean PC surfaces over background service** — production_plan_bg_service, production_plan_tray_panel, production_plan_overlay, production_plan_control_center [EXTRACTED 0.95]
 
 ## Communities (25 total, 3 thin omitted)
 
@@ -78,7 +78,7 @@ Nodes (56): Billing(), Drive(), Settings(), Applications(), Home(), CCApplicatio
 
 ### Community 3 - "Architecture A2"
 Cohesion: 0.06
-Nodes (43): B4 MVP architecture, Code-signing certificate, electron-builder + electron-updater, Razorpay business KYC, Repo layout cura-app, Day-one long-lead items, India GPU quota and provider accounts, Reuse instead of writing (+35 more)
+Nodes (43): B4 MVP architecture, Code-signing certificate, electron-builder + electron-updater, Razorpay business KYC, Repo layout crean-app, Day-one long-lead items, India GPU quota and provider accounts, Reuse instead of writing (+35 more)
 
 ### Community 4 - "test_core.py"
 Cohesion: 0.09
@@ -98,7 +98,7 @@ Nodes (18): B6 MVP security checklist, Test: fresh node marker file, Test: RLS c
 
 ### Community 8 - "B2 MVP scope"
 Cohesion: 0.2
-Nodes (16): B2 MVP scope, Weeks 4-5: Cura desktop, Background service (S8), CC section: Applications, CC section: Network, CC section: Overview, CC section: Resources, CC section: Cloud Storage (+8 more)
+Nodes (16): B2 MVP scope, Weeks 4-5: Crean desktop, Background service (S8), CC section: Applications, CC section: Network, CC section: Overview, CC section: Resources, CC section: Cloud Storage (+8 more)
 
 ### Community 9 - "Additions beyond the documents"
 Cohesion: 0.13
@@ -134,11 +134,11 @@ Nodes (10): Week 10: provider adapter 2, Weeks 2-3: control plane, Correction: n
 
 ### Community 18 - "Cloud drive (S2)"
 Cohesion: 0.28
-Nodes (9): MVP limits 100 GB and 1080p60, Spike: Drive, Cloud drive (S2), Cura (formerly Evify), Licence: WinFsp bundling, Cloudflare R2, rclone, Risk: drive too slow (+1 more)
+Nodes (9): MVP limits 100 GB and 1080p60, Spike: Drive, Cloud drive (S2), Crean (formerly Evify), Licence: WinFsp bundling, Cloudflare R2, rclone, Risk: drive too slow (+1 more)
 
 ### Community 19 - "Launch flow (S4)"
 Cohesion: 0.53
-Nodes (6): Weeks 6-7: launch pipeline with Blender, Close dialog: Save and stop or Keep running, 5-minute reconnect grace, Launch flow (S4), Native app window per app, No Creative Workspace inside Cura
+Nodes (6): Weeks 6-7: launch pipeline with Blender, Close dialog: Save and stop or Keep running, 5-minute reconnect grace, Launch flow (S4), Native app window per app, No Creative Workspace inside Crean
 
 ## Knowledge Gaps
 - **96 isolated node(s):** `Shadow PC`, `GeForce NOW India`, `LucidLink`, `GarageFarm`, `RebusFarm` (+91 more)

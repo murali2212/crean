@@ -1,12 +1,12 @@
-# Cura — Production Plan
+# Crean — Production Plan
 
 Approved 2026-11-13. Companion document: `MVP_PLAN.md`. Sections marked SHARED and COMPETITION appear in both.
 
 ## Context
 
-You gave me the strategy document for the product, then called Evify and now named Cura, and asked for two build plans: full production with security, and an MVP. You then corrected the product shape. This revision rebuilds both plans around that correction.
+You gave me the strategy document for the product, then called Evify and now named Crean, and asked for two build plans: full production with security, and an MVP. You then corrected the product shape. This revision rebuilds both plans around that correction.
 
-**The product, in your words, restated:** a Windows desktop app. Install it and everything sets itself up. A new drive appears in File Explorer next to C:. Drop files on it and they live in the cloud, not on your disk. Launch Blender or DaVinci Resolve from Cura and it opens as a normal Windows app window, running on a cloud GPU, with that same drive already attached. Cura keeps running in the background, in the system tray. No website, no IP addresses, no ports, no second streaming app, no workspace to work inside.
+**The product, in your words, restated:** a Windows desktop app. Install it and everything sets itself up. A new drive appears in File Explorer next to C:. Drop files on it and they live in the cloud, not on your disk. Launch Blender or DaVinci Resolve from Crean and it opens as a normal Windows app window, running on a cloud GPU, with that same drive already attached. Crean keeps running in the background, in the system tray. No website, no IP addresses, no ports, no second streaming app, no workspace to work inside.
 
 | Decision | Answer |
 |---|---|
@@ -14,10 +14,10 @@ You gave me the strategy document for the product, then called Evify and now nam
 | Form | Windows desktop app. Web is only a download page |
 | MVP apps | Blender **and DaVinci Resolve** |
 | First market | India |
-| Location | `A:\cura-app` |
-| Name | Cura (renamed from the working name Evify on 2026-11-13). Brand stays swappable in one place |
+| Location | `A:\crean-app` |
+| Name | Crean (renamed from the working name Evify on 2026-11-13). Brand stays swappable in one place |
 
-Nothing for Cura existed in the workspace when this plan was written (searched). Clean start.
+Nothing for Crean existed in the workspace when this plan was written (searched). Clean start.
 
 ---
 
@@ -49,17 +49,17 @@ Nothing for Cura existed in the workspace when this plan was written (searched).
 | Users install their own apps on the cloud later | **Added** to roadmap P3 | A5 |
 | Internet speed shown in the corner | **Changed** (round 5): in the tray panel and the Control Center; over apps only through the optional overlay | S8 |
 | Research the competitors and find how to beat them | **Added** (round 4, checked against live sources) | COMPETITION section |
-| No Creative Workspace: no app inside Cura, no browser, no remote-desktop window | **Confirmed** (round 5). The plans never had one; the app's current code prototype does, and it goes | S4, S8 |
+| No Creative Workspace: no app inside Crean, no browser, no remote-desktop window | **Confirmed** (round 5). The plans never had one; the app's current code prototype does, and it goes | S4, S8 |
 | Launched apps open as normal Windows windows, running in the cloud | **Changed** (round 5): one native window per app, with its own name, icon and taskbar entry | S4, S5 |
-| Cura keeps running in the background and manages machines, resources, storage, network, billing and sessions | **Added** (round 5) | S8 |
+| Crean keeps running in the background and manages machines, resources, storage, network, billing and sessions | **Added** (round 5) | S8 |
 | System tray panel | **Added** (round 5) | S8 |
 | Optional floating performance overlay, off by default | **Added** (round 5) | S8 |
-| Cura Control Center, separate from the apps | **Added** (round 5) | S8 |
+| Crean Control Center, separate from the apps | **Added** (round 5) | S8 |
 | 7-step flow from launch to background monitoring | **Added** (round 5) | S4 |
 
 ## Seven corrections you need to know before approving
 
-1. **Agreed rule (your round-3 answer): where an app is started decides whose hardware it uses.** An app installed on the user's own PC and started from Windows uses their own CPU and GPU, as normal. An app launched from the **Applications** section of the Cura Control Center runs in the cloud and uses none of their hardware. The cloud drive is visible to both. Today that section holds our built-in apps. Installing your own apps on the cloud comes in a later update (P3). Optional extra in P2: cloud-made proxy files so a local Resolve edits heavy footage smoothly.
+1. **Agreed rule (your round-3 answer): where an app is started decides whose hardware it uses.** An app installed on the user's own PC and started from Windows uses their own CPU and GPU, as normal. An app launched from the **Applications** section of the Crean Control Center runs in the cloud and uses none of their hardware. The cloud drive is visible to both. Today that section holds our built-in apps. Installing your own apps on the cloud comes in a later update (P3). Optional extra in P2: cloud-made proxy files so a local Resolve edits heavy footage smoothly.
 2. **Parsec does not fit.** It is a separate app with its own account and a per-seat commercial licence, which is exactly what you said you do not want. The plan bundles an open-source stream pair instead (Sunshine on the cloud node, Moonlight client shipped inside our installer). The user never sees either name.
 3. **Zip-and-upload when the session closes is risky and slow.** A crash loses the whole session, and a 60 GB project must fully download before the next launch. The plan uses a live drive that writes changes back within seconds and reads files on demand.
 4. **Fallback to Iceland or Europe will not work for live sessions from India.** Latency goes past 150 ms and the app feels broken. Out-of-India capacity is used for renders and exports only. Live sessions fall back to another India-region provider or the user sees an honest queue.
@@ -73,7 +73,7 @@ Nothing for Cura existed in the workspace when this plan was written (searched).
 
 ## S1. What the user installs
 
-One signed installer. It installs Cura, the drive driver, and the stream client, signs the user in, tops up a wallet by UPI, and mounts the drive. Cura then runs as a background service in the system tray, starts with Windows and auto-updates. The Control Center is a window you open only when you need it (S8).
+One signed installer. It installs Crean, the drive driver, and the stream client, signs the user in, tops up a wallet by UPI, and mounts the drive. Crean then runs as a background service in the system tray, starts with Windows and auto-updates. The Control Center is a window you open only when you need it (S8).
 
 ## S2. The cloud drive
 
@@ -111,7 +111,7 @@ The Applications section lists the built-in apps with the hourly price, a Launch
               or takes a warm one. The machine passes the health gate or is replaced
 3. START      Node agent mounts the drive, restores the user's app settings, and starts
               the app alone on a virtual display sized to the user's screen
-4. STREAM     Cura's background service opens the app's stream as its own Windows window
+4. STREAM     Crean's background service opens the app's stream as its own Windows window
 5. WORK       The app behaves like a desktop app: keyboard, mouse and shortcuts go straight
               to it. The Control Center can be closed
 6. MONITOR    The background service keeps metering, monitoring and saving. The tray panel
@@ -119,8 +119,8 @@ The Applications section lists the built-in apps with the hourly price, a Launch
 ```
 
 Window behaviour:
-- **Each app is its own top-level Windows window**: titled and iconed as the app ("Blender"), its own taskbar button, Alt+Tab, snap, minimise, maximise, and move between monitors. No Cura frame, toolbar or sidebar around it.
-- **Never inside Cura.** No app runs inside the Control Center, in a browser, or in a remote-desktop window.
+- **Each app is its own top-level Windows window**: titled and iconed as the app ("Blender"), its own taskbar button, Alt+Tab, snap, minimise, maximise, and move between monitors. No Crean frame, toolbar or sidebar around it.
+- **Never inside Crean.** No app runs inside the Control Center, in a browser, or in a remote-desktop window.
 - The cloud machine shows only the app. No Windows desktop, taskbar or Start menu ever reaches the stream (kiosk shell).
 - Resizing or maximising the window changes the cloud display resolution to match, so the app's own interface fills it.
 - Closing the app window asks: **Save and stop** or **Keep running** (billing continues, shown clearly). If the app is quit from its own menu, the session saves and stops. If the connection drops, the session waits 5 minutes for reconnect, then saves and stops.
@@ -136,7 +136,7 @@ What still differs from a locally installed app, stated honestly:
 | Piece | Choice |
 |---|---|
 | Host on node | Sunshine with NVIDIA hardware encoding |
-| Client on the PC | Moonlight, bundled and started by Cura's background service as a borderless window carrying the app's name and icon, not Cura's. `shortcut: stock client, retitled and re-iconed from outside through Windows APIs; fork it in P2 for native app identity, pen pressure, drop-onto-window, clipboard and stream stats` |
+| Client on the PC | Moonlight, bundled and started by Crean's background service as a borderless window carrying the app's name and icon, not Crean's. `shortcut: stock client, retitled and re-iconed from outside through Windows APIs; fork it in P2 for native app identity, pen pressure, drop-onto-window, clipboard and stream stats` |
 | Headless display | Virtual display driver baked into the node image |
 | Pairing | Done by the node agent and the app through our API. One-time credentials per session. The user never types a PIN |
 | Ports and firewall (**connection broker**) | Control plane opens the node's stream ports only to the user's current IP, for the session only. The app gets address and ports from the API |
@@ -164,11 +164,11 @@ Routing rule: among providers whose region is within the latency budget of the u
 | Idle 20 minutes | No input **and** GPU not busy (so exports and renders are never killed) → save, flush, stop |
 | Dead-man switch | Each node holds a short lease it must renew. If the control plane is unreachable, the node saves and shuts itself down. No runaway bills |
 
-## S8. Cura on your PC: background service, tray, overlay, Control Center (round 5)
+## S8. Crean on your PC: background service, tray, overlay, Control Center (round 5)
 
-Cura is the cloud layer underneath your apps, not a place you work inside. Apps open as their own Windows windows (S4). Cura stays in the background, two clicks away.
+Crean is the cloud layer underneath your apps, not a place you work inside. Apps open as their own Windows windows (S4). Crean stays in the background, two clicks away.
 
-**Background service.** One process (the Electron main process) that starts with Windows, lives in the system tray, and keeps running when every Cura window is closed. It handles:
+**Background service.** One process (the Electron main process) that starts with Windows, lives in the system tray, and keeps running when every Crean window is closed. It handles:
 
 | Job | How |
 |---|---|
@@ -179,7 +179,7 @@ Cura is the cloud layer underneath your apps, not a place you work inside. Apps 
 | Network and stream quality | Measures ping and speed to the cloud machine. `shortcut: stream bitrate, frame rate and dropped frames need our own stream client, add them in P2` |
 | Session time, rate, cost, credits | Read from the control plane's meter, the only source of billing (S7) |
 
-Quitting Cura from the tray while an app is running asks first. If Cura quits or crashes anyway, the cloud app keeps running through the 5-minute grace, then saves and stops (S7).
+Quitting Crean from the tray while an app is running asks first. If Crean quits or crashes anyway, the cloud app keeps running through the 5-minute grace, then saves and stops (S7).
 
 **Tray panel.** Clicking the tray icon opens a compact panel: connection status · GPU utilisation and VRAM · CPU utilisation · RAM · network speed and ping · session duration · hourly rate · cost so far · **Open Control Center**. With no app running it shows the connection and credits only.
 
@@ -230,7 +230,7 @@ Settings sits alongside: spending limit, overlay, start with Windows, account.
 | 11 | TPN readiness (Enterprise) | The content security assessment film and TV studios require |
 | 12 | Agent-native API / MCP server (P5) | AI agents can open projects and submit renders |
 | 13 | One-click export, no lock-in | Lowers the fear of committing work to a new platform |
-| 14 | Brand-neutral code | Brand in one config value. No "cura" in package names, schemas, buckets, or domains |
+| 14 | Brand-neutral code | Brand in one config value. No "crean" in package names, schemas, buckets, or domains |
 
 ---
 
@@ -335,7 +335,7 @@ Rendering still arrives early, as the first item in P2, but as a button ("Render
 ## A2. Architecture
 
 ```text
-USER PC       Cura service (tray) · Control Center · overlay · Drive (WinFsp + cache) · Stream client (one window per app)
+USER PC       Crean service (tray) · Control Center · overlay · Drive (WinFsp + cache) · Stream client (one window per app)
                   |  HTTPS API                      |  encrypted stream (direct or relay)
 CONTROL       Identity · Wallet & ledger · Resolver · Broker · Connection broker
               Provider adapters · Reconcilers · Meter (60 s) · Audit log
@@ -484,7 +484,7 @@ Broker rules: bitrate cap per tier · warm-pool idle alarm above 15% of compute 
 | Cloudflare R2 has no egress fee and supports temporary prefix-scoped credentials | Week 1 |
 | Sunshine + a virtual display driver run reliably on Windows Server GPU VMs, and pairing can be fully scripted | Week 1 |
 | Bundling Moonlight and WinFsp is compatible with their licences | Week 1 |
-| Cura's service can run the stock Moonlight window borderless and give it the app's name, icon and own taskbar entry from outside | Week 1 |
+| Crean's service can run the stock Moonlight window borderless and give it the app's name, icon and own taskbar entry from outside | Week 1 |
 | Blackmagic's terms allow hosting free Resolve. The free edition is limited to UHD, so 8K needs Studio | Week 1 |
 | Provider bandwidth pricing for the video stream | Week 1 |
 | Razorpay onboarding for a new entity | Day 1 |

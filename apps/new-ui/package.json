@@ -1,15 +1,15 @@
 {
-  "name": "ui-cura-app",
+  "name": "ui-crean-app",
   "private": true,
   "version": "0.1.0",
-  "description": "Cura desktop app UI (red + black, streaming layout). Front end only, mock data.",
+  "description": "Crean desktop app UI (red + black, streaming layout). Front end only, mock data.",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "app": "npm run build && electron .",
-    "app:dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env CURA_DEV_URL=http://localhost:5173 electron .\""
+    "app:dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env CREAN_DEV_URL=http://localhost:5173 electron .\""
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

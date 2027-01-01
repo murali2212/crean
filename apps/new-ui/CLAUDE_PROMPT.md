@@ -1,10 +1,10 @@
 # Prompt for Claude Code
 
-Paste everything below the line into Claude Code, opened in this folder (`A:\ui cura app`).
+Paste everything below the line into Claude Code, opened in this folder (`A:\crean app`).
 
 ---
 
-You're working on **Cura**, a Windows desktop app that streams cloud-GPU creative apps (Blender and DaVinci Resolve now, Unreal Engine coming soon) and gives each user a Cloud Drive that shows on their PC as drive **D:**. This folder holds the finished **UI** (React 18 + TypeScript + Vite, wrapped in Electron). It runs on mock data. Your job is to keep the design exactly as it is and grow it into the real app, one step at a time.
+You're working on **Crean**, a Windows desktop app that streams cloud-GPU creative apps (Blender and DaVinci Resolve now, Unreal Engine coming soon) and gives each user a Cloud Drive that shows on their PC as drive **D:**. This folder holds the finished **UI** (React 18 + TypeScript + Vite, wrapped in Electron). It runs on mock data. Your job is to keep the design exactly as it is and grow it into the real app, one step at a time.
 
 ## First, read before you change anything
 1. Read `README.md`, then `src/styles.css`, `src/data.ts`, `src/store.tsx`, and skim `src/components/` and `src/pages/`.
@@ -23,11 +23,11 @@ You're working on **Cura**, a Windows desktop app that streams cloud-GPU creativ
 - An app opens only with at least **15 minutes of credit**; otherwise show the "Not enough credit" dialog.
 - **One app at a time.** Launching a second asks "Stop X and launch Y?".
 - Sessions stop automatically at **₹0**, after **20 min idle**, at the **spending limit**, or after **5 min offline**.
-- Apps open as their **own native windows**. There is no in-app workspace. Cura lives in the **system tray**; the floating overlay is **off by default**.
+- Apps open as their **own native windows**. There is no in-app workspace. Crean lives in the **system tray**; the floating overlay is **off by default**.
 - **Never show a fake payment success.** Anything not real yet is labelled **Simulated**.
 
 ## Next steps (one at a time; show me each before the next)
-1. **Desktop shell** (`electron/main.cjs`): system tray icon and menu (Open Cura, running session with time and cost, Stop, Quit), closing the window keeps Cura in the tray, optional start with Windows, single instance.
+1. **Desktop shell** (`electron/main.cjs`): system tray icon and menu (Open Crean, running session with time and cost, Stop, Quit), closing the window keeps Crean in the tray, optional start with Windows, single instance.
 2. **Services layer:** create `src/services/` with typed interfaces for sessions, billing, Cloud Drive, renders and projects. Move the mock data behind these interfaces so pages never import `data.ts` directly. Keep a mock implementation so the UI still runs without a backend.
 3. **Real data:** connect the services to the backend I point you to. Ask me for API details; don't invent endpoints.
 4. **Empty, loading and error states** for every page (no projects yet, offline, payment failed, render failed), in the same style.

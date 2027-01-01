@@ -12,7 +12,7 @@ export const ENDED: Record<string, string> = {
   balance: 'Your credits ran out, so it was saved and stopped.',
   idle: 'There was no input for 20 minutes, so it was saved and stopped.',
   limit: 'Your monthly spending limit was reached, so it was saved and stopped.',
-  disconnected: 'Cura was offline for 5 minutes, so it was saved and stopped.',
+  disconnected: 'Crean was offline for 5 minutes, so it was saved and stopped.',
 }
 
 export function endedText(s: Session) {
@@ -26,7 +26,7 @@ export function useConnection(): { label: string; tone: Tone } {
   if (offlineSince) return Date.now() - offlineSince > 10000 ? { label: 'Connection lost', tone: 'bad' } : { label: 'Reconnecting', tone: 'warn' }
   if (!live) return { label: 'Online', tone: 'ok' }
   if (live.state === 'starting') return { label: 'Connecting', tone: 'warn' }
-  return s.me.test_mode ? { label: 'Simulated session', tone: 'neutral' } : { label: 'Streamed by Cura · 60 fps', tone: 'ok' }
+  return s.me.test_mode ? { label: 'Simulated session', tone: 'neutral' } : { label: 'Streamed by Crean · 60 fps', tone: 'ok' }
 }
 
 /** Keeps the last minute of a reading so it can be drawn as a small live graph. */
@@ -68,7 +68,7 @@ const SECTIONS = [
 export function ControlCenter() {
   const { route, go } = useStore()
   const section = SECTIONS.find((x) => x.id === route[1]) ?? SECTIONS[0]
-  const openCura = () => (window.desktop ? window.desktop.openMain('home') : go('home'))
+  const openCrean = () => (window.desktop ? window.desktop.openMain('home') : go('home'))
   useEffect(() => {
     document.title = `${brand.name} Control Center`
     document.body.style.background = '#121314'
@@ -87,7 +87,7 @@ export function ControlCenter() {
           </button>
         ))}
         <span className="grow" />
-        <button onClick={openCura} title={`Open ${brand.name}`}><AppWindowIcon size={19} /><span className="hide-collapsed">Open {brand.name}</span></button>
+        <button onClick={openCrean} title={`Open ${brand.name}`}><AppWindowIcon size={19} /><span className="hide-collapsed">Open {brand.name}</span></button>
       </nav>
       <main className="cc-main">
         <div key={section.id} className="page-enter">

@@ -1,6 +1,6 @@
-// Cura's background service. It lives in the system tray, keeps running when every window is closed,
-// and owns all windows: the main Cura window, the Control Center, the launch window, the tray panel, the
-// optional overlay, and one window per running cloud app. It never shows an app inside a Cura window.
+// Crean's background service. It lives in the system tray, keeps running when every window is closed,
+// and owns all windows: the main Crean window, the Control Center, the launch window, the tray panel, the
+// optional overlay, and one window per running cloud app. It never shows an app inside a Crean window.
 const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, screen, shell } = require('electron')
 const fs = require('fs')
 const path = require('path')
@@ -192,7 +192,7 @@ function openAppWindow(session) {
     width: 1280, height: 800, minWidth: 640, minHeight: 400, title: name, backgroundColor: '#08090a',
     autoHideMenuBar: true, webPreferences: { preload },
   }))
-  // Its own taskbar group, so it sits on the taskbar as the app, not as part of Cura.
+  // Its own taskbar group, so it sits on the taskbar as the app, not as part of Crean.
   if (process.platform === 'win32') win.setAppDetails({ appId: `cloud-app.${session.app_id}` })
   win.loadURL(page('appwindow'))
   win.on('close', async (e) => {
@@ -289,7 +289,7 @@ const ENDED = {
   balance: 'Your credits ran out, so it was saved and stopped.',
   idle: 'There was no input for 20 minutes, so it was saved and stopped.',
   limit: 'Your monthly spending limit was reached, so it was saved and stopped.',
-  disconnected: 'Cura was offline for 5 minutes, so it was saved and stopped.',
+  disconnected: 'Crean was offline for 5 minutes, so it was saved and stopped.',
 }
 
 function notifyChanges(before, after) {

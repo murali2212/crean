@@ -10,7 +10,7 @@ from pathlib import Path
 from .agent import Agent
 from .windows import SunshineStream, http_transport
 
-DEFAULT_BOOT = "/etc/cura/boot.json" if sys.platform.startswith("linux") else "C:/ProgramData/nodeagent/boot.json"
+DEFAULT_BOOT = "/etc/crean/boot.json" if sys.platform.startswith("linux") else "C:/ProgramData/nodeagent/boot.json"
 BOOT = Path(os.getenv("NODEAGENT_BOOT", DEFAULT_BOOT))
 
 
@@ -29,8 +29,8 @@ def _windows(cfg: dict) -> Agent:
 
 def _linux(cfg: dict) -> Agent:
     from .linux import LinuxAppHost, LinuxDrive, LinuxPower, LinuxProbes
-    mount, display = cfg.get("mountpoint", "/mnt/cura"), cfg.get("display", ":0")
-    drive = LinuxDrive(mount, cfg.get("cache_dir", "/var/cache/cura-drive"))
+    mount, display = cfg.get("mountpoint", "/mnt/crean"), cfg.get("display", ":0")
+    drive = LinuxDrive(mount, cfg.get("cache_dir", "/var/cache/crean-drive"))
     app = LinuxAppHost(mount, display, cfg.get("exes"))
     return Agent(
         transport=http_transport(cfg["control_url"], cfg["token"]),

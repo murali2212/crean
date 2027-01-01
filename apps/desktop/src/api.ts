@@ -262,7 +262,7 @@ declare global {
       showAppWindow(): void
       /** Show the Control Center, optionally at a route such as "billing". */
       openControlCenter(route?: string): void
-      /** Show the main Cura window at a route such as "drive". */
+      /** Show the main Crean window at a route such as "drive". */
       openMain(route?: string): void
       /** Overlay only: take clicks while the pointer is over it, pass them through otherwise. */
       setOverlayInteractive(on: boolean): void

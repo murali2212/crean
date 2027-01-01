@@ -72,7 +72,7 @@ export function LaunchFlow({ onDone }: { onDone?: () => void }) {
   )
 }
 
-/** The same flow as a dialog, for when Cura runs without the desktop shell. */
+/** The same flow as a dialog, for when Crean runs without the desktop shell. */
 export function LaunchDialog() {
   const { setLaunching } = useStore()
   return (
@@ -205,7 +205,7 @@ export function Overlay() {
 // ---- the streamed app window ---------------------------------------------------------
 
 /**
- * The app's own window. With real streaming the stream client draws the app here and Cura adds nothing.
+ * The app's own window. With real streaming the stream client draws the app here and Crean adds nothing.
  * shortcut: no stream client yet, so this stand-in says what will appear; swap it for the stream client
  * window when the cloud provider and streaming spikes pass.
  */
@@ -218,7 +218,7 @@ export function AppWindow() {
     if (!a) return
     const p = session?.project_id ? project(session.project_id) : undefined
     document.title = p ? `${p.name} - ${a.name}` : a.name
-    // The app's own monogram as the window and taskbar icon, so it reads as the app, not as Cura.
+    // The app's own monogram as the window and taskbar icon, so it reads as the app, not as Crean.
     const c = document.createElement('canvas')
     c.width = c.height = 64
     const g = c.getContext('2d')!

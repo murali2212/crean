@@ -1,11 +1,11 @@
-# Cura app
+# Crean app
 
 Windows desktop app: cloud drive + cloud apps (Blender, DaVinci Resolve) on rented GPUs, prepaid in rupees.
-Sibling product "Cura Assistant" lives in `A:\cura assistant` and is separate.
+Sibling product "Crean Assistant" lives in `A:\crean assistant` and is separate.
 
 ## Recall
 Query the graph, do not read the plans: `graphify-out/graph.json` (`/graphify query "..."` from this folder).
-The plans in `docs/` say Cura; "Evify" was the earlier working name. Round 5 (2026-11-13): no workspace inside Cura; apps open as native windows; background service, tray panel, optional overlay, Control Center (plan section S8).
+The plans in `docs/` say Crean; "Evify" was the earlier working name. Round 5 (2026-11-13): no workspace inside Crean; apps open as native windows; background service, tray panel, optional overlay, Control Center (plan section S8).
 
 ## Rules
 - Look: warm light paper with near-black ink and one orange accent (the workspace alone is dark). Fonts: Urbanist for text, JetBrains Mono for numbers and small labels, bundled via @fontsource-variable. Keep it minimal: one main action per screen, no dashboards of tiles.
@@ -22,9 +22,9 @@ The plans in `docs/` say Cura; "Evify" was the earlier working name. Round 5 (20
 - `brand/` name and logos.
 
 ## Run (dev)
-**"Run the app" / "run Cura" means the NEW UI in `A:\ui cura app`** (red + black, since 2026-11-24), not `apps/desktop` here, which is the old UI kept only for its Electron services until they move over. Node is in `B:\js` (Git Bash: `export PATH=/b/js:$PATH`). Port 5173 is often taken, so use 5174:
+**"Run the app" / "run Crean" means the NEW UI in `A:\crean app`** (red + black, since 2026-11-24), not `apps/desktop` here, which is the old UI kept only for its Electron services until they move over. Node is in `B:\js` (Git Bash: `export PATH=/b/js:$PATH`). Port 5173 is often taken, so use 5174:
 ```bash
-cd "/a/ui cura app" && npx concurrently -k "vite --port 5174 --strictPort" "wait-on http://localhost:5174 && cross-env CURA_DEV_URL=http://localhost:5174 electron ."
+cd "/a/ui crean app" && npx concurrently -k "vite --port 5174 --strictPort" "wait-on http://localhost:5174 && cross-env CREAN_DEV_URL=http://localhost:5174 electron ."
 ```
 Old UI and the control plane:
 ```bash

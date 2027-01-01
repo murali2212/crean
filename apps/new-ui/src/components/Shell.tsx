@@ -35,7 +35,7 @@ export function TopNav({ overHero }: { overHero: boolean }) {
 
   return (
     <header className={'nav ' + (overHero ? 'over' : 'solid')}>
-      <button className="logo" onClick={() => go('home')} aria-label="Cura home">cura<i /></button>
+      <button className="logo" onClick={() => go('home')} aria-label="Crean home">crean<i /></button>
       <nav className="nav-links" aria-label="Main" ref={linksRef}>
         {NAV.map(([label, page]) => (
           <button key={page} className="nav-link" data-label={label} aria-current={current === page ? 'page' : undefined} onClick={() => go(page)}>{label}</button>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares an Ubuntu machine with an NVIDIA GPU to run Blender sessions for Cura.
+# Prepares an Ubuntu machine with an NVIDIA GPU to run Blender sessions for Crean.
 # Run once, as the desktop user that is logged in on the machine's screen:  bash setup.sh
 # It installs the tools from Ubuntu's own packages, installs the agent, and checks the rest.
 set -euo pipefail
@@ -11,15 +11,15 @@ sudo apt-get update -y
 sudo apt-get install -y python3 ffmpeg rclone fuse3 xprintidle xdotool x11-xserver-utils
 
 echo "== Agent"
-sudo install -d -o "$USER_NAME" /opt/cura /mnt/cura /var/cache/cura-drive
-sudo install -d -m 700 -o "$USER_NAME" /etc/cura
-rm -rf /opt/cura/agent && cp -r "$HERE/../../agent" /opt/cura/agent
-sed "s/__USER__/$USER_NAME/g" "$HERE/cura-agent.service" | sudo tee /etc/systemd/system/cura-agent.service > /dev/null
+sudo install -d -o "$USER_NAME" /opt/crean /mnt/crean /var/cache/crean-drive
+sudo install -d -m 700 -o "$USER_NAME" /etc/crean
+rm -rf /opt/crean/agent && cp -r "$HERE/../../agent" /opt/crean/agent
+sed "s/__USER__/$USER_NAME/g" "$HERE/crean-agent.service" | sudo tee /etc/systemd/system/crean-agent.service > /dev/null
 sudo systemctl daemon-reload
-# The control plane runs `sudo systemctl restart|stop cura-agent` over SSH; allow exactly that without a password.
-echo "$USER_NAME ALL=(root) NOPASSWD: /usr/bin/systemctl restart cura-agent, /usr/bin/systemctl stop cura-agent, /usr/bin/install -d -m 700 -o $USER_NAME /etc/cura" \
-  | sudo tee /etc/sudoers.d/cura-agent > /dev/null
-sudo chmod 440 /etc/sudoers.d/cura-agent
+# The control plane runs `sudo systemctl restart|stop crean-agent` over SSH; allow exactly that without a password.
+echo "$USER_NAME ALL=(root) NOPASSWD: /usr/bin/systemctl restart crean-agent, /usr/bin/systemctl stop crean-agent, /usr/bin/install -d -m 700 -o $USER_NAME /etc/crean" \
+  | sudo tee /etc/sudoers.d/crean-agent > /dev/null
+sudo chmod 440 /etc/sudoers.d/crean-agent
 
 echo "== Stream ports (Sunshine) open to the local network only"
 if command -v ufw > /dev/null; then

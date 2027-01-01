@@ -30,7 +30,7 @@ SETTINGS_DEFAULTS = {
     "ws_confirm_exit": True,  # ask "Save and stop / Keep running" when an app window is closed
     "overlay_enabled": False,  # floating performance overlay: off by default
     "overlay_on_top": True,
-    "keep_in_tray": True,  # closing the main window keeps Cura running in the tray
+    "keep_in_tray": True,  # closing the main window keeps Crean running in the tray
     "stream_quality": "auto",
     "drive_letter": None,  # None: the first free letter from Z down
     "drive_cache_gb": 20,  # local cache cap for the drive letter
