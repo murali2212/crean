@@ -22,6 +22,11 @@ The plans in `docs/` say Cura; "Evify" was the earlier working name. Round 5 (20
 - `brand/` name and logos.
 
 ## Run (dev)
+**"Run the app" / "run Cura" means the NEW UI in `A:\ui cura app`** (red + black, since 2026-11-24), not `apps/desktop` here, which is the old UI kept only for its Electron services until they move over. Node is in `B:\js` (Git Bash: `export PATH=/b/js:$PATH`). Port 5173 is often taken, so use 5174:
+```bash
+cd "/a/ui cura app" && npx concurrently -k "vite --port 5174 --strictPort" "wait-on http://localhost:5174 && cross-env CURA_DEV_URL=http://localhost:5174 electron ."
+```
+Old UI and the control plane:
 ```bash
 uv run --directory services/control --env-file dev.env --env-file .env python -m uvicorn control.app:create_app --factory --port 8787
 ```

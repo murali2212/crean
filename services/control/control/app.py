@@ -163,10 +163,15 @@ def providers_from_env(dev, public_url):
         elif kind == "aws":
             from .providers.aws import AwsProvider
             out.append(AwsProvider(os.getenv("AWS_REGION", "ap-south-1"), os.environ["CONTROL_AWS_NODE_AMI"], public_url, os.getenv("CONTROL_AWS_SUBNET")))
+        elif kind == "owned":
+            from .providers.owned import OwnedProvider
+            classes = [c.strip() for c in os.getenv("CONTROL_OWNED_GPU_CLASSES", "gpu-16").split(",") if c.strip()]
+            out.append(OwnedProvider(os.environ["CONTROL_OWNED_HOST"], public_url, os.environ["CONTROL_OWNED_SUNSHINE_PASSWORD"],
+                                     classes, os.getenv("CONTROL_OWNED_SSH_KEY")))
         else:
             raise RuntimeError(f"unknown provider {kind} in CONTROL_PROVIDERS")
     if not out:
-        raise RuntimeError("No GPU provider configured. Set CONTROL_PROVIDERS (mock, aws).")
+        raise RuntimeError("No GPU provider configured. Set CONTROL_PROVIDERS (mock, aws, owned).")
     return out
 
 

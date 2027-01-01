@@ -1,0 +1,21 @@
+# Runs the Cura node agent as the desktop user, so Blender opens on the machine's display.
+# setup.sh fills in __USER__. The control plane restarts this service for each session and stops it after.
+[Unit]
+Description=Cura node agent
+After=network-online.target graphical.target
+Wants=network-online.target
+
+[Service]
+User=__USER__
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/__USER__/.Xauthority
+Environment=PYTHONPATH=/opt/cura/agent
+WorkingDirectory=/opt/cura/agent
+ExecStart=/usr/bin/python3 -m nodeagent
+# When a session ends: close Blender and unmount the drive even if the agent was stopped mid-way.
+ExecStopPost=-/usr/bin/pkill -x blender
+ExecStopPost=-/usr/bin/fusermount3 -uz /mnt/cura
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
